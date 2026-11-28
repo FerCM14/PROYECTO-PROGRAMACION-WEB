@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useActualizacion } from '../../context/DatosContext'
 // src/pages/encargado/PrestamosVigentes.jsx
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -36,12 +37,13 @@ function nombreEstudiante(correo) {
   return `${cuenta.nombres} ${cuenta.apellidos}`.trim()
 }
 
-function clasificar() {
+function clasificar(busqueda) {
   const ahora = new Date()
   const hoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate())
 
   const vigentes = obtenerPrestamos()
     .filter((p) => p.estado === 'Entregado')
+    .filter((p) => `${p.codigo} ${p.unidad} ${p.equipo} ${nombreEstudiante(p.correo)}`.toLowerCase().includes(busqueda.trim().toLowerCase()))
     .map((p) => {
       const dias = Math.round((parsearFecha(p.hasta) - hoy) / MS_DIA)
       return {
@@ -64,10 +66,11 @@ function clasificar() {
 
 function PrestamosVigentes() {
   const navigate = useNavigate()
+  const [busqueda, setBusqueda] = useState('')
   const [parametros] = useSearchParams()
   const soloVencidos = parametros.get('vencidos') === '1'
   useActualizacion()
-  const { vencidos, hoy, enCurso, total } = clasificar()
+  const { vencidos, hoy, enCurso, total } = clasificar(busqueda)
 
   const registrarDevolucion = (codigo) =>
     navigate(`${RUTAS.devoluciones}?prestamo=${codigo}`)
@@ -77,7 +80,7 @@ function PrestamosVigentes() {
 
   return (
     <div className="pv-pagina">
-      <HeaderEncargado />
+      <HeaderEncargado onBuscar={setBusqueda} />
 
       <div className="pv-cuerpo">
         <aside className="pv-lateral">
