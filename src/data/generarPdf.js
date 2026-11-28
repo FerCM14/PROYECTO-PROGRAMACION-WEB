@@ -81,6 +81,14 @@ export function construirPdf(c) {
     y += 24
   })
 
+  // Estado inicial que se registró realmente al entregar.
+  y += 24
+  texto(L, y, 'OBSERVACIONES DEL ESTADO INICIAL', etiqueta)
+  y += 16
+  const observaciones = envolver(c.observaciones || 'Sin observaciones.', 98)
+  observaciones.forEach((linea, i) => texto(L, y + i * 13, linea, { size: 9 }))
+  y += observaciones.length * 13
+
   // Declaración y firmas
   y += 26
   envolver(

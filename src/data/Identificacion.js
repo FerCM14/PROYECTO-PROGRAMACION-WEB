@@ -1,3 +1,7 @@
+import { operarHu4, leerListaHu4 } from './OperacionHu4'
+import { unidadesDisponiblesEnRango } from './CupoEquipo'
+import { datosConstancia } from './Constancias'
+import { obtenerCuenta } from './cuentas'
 import { guardarDato } from './almacenamiento'
 import { cambiarEstadoUnidad, obtenerProducto } from './Producto'
 import { diferenciaDias, formatearFecha, hoyISO } from './fechas.js'
@@ -84,36 +88,48 @@ export function crearPrestamo({ solicitud, correo, productoId = null, equipo = '
 
 // Registra la entrega: guarda accesorios, fecha y observaciones, y marca la solicitud como "Entregada"
 export function registrarEntrega(codigo, { fechaEntrega, accesorios, observaciones = '' }) {
-  const todos = leer()
-  const indice = todos.findIndex((p) => p.codigo === codigo)
-
-  if (indice === -1) {
-    return { ok: false, motivo: 'no-encontrado' }
-  }
-
-  const prestamo = {
-    ...todos[indice],
-    estado: 'Entregado',
-    entrega: { fechaEntrega, accesorios, observaciones: observaciones.trim() }
-  }
-
-  todos[indice] = prestamo
-  guardar(todos)
-  cambiarEstadoUnidad(prestamo.unidad, prestamo.estado === 'Entregado' ? 'Prestada' : 'Disponible')
-
-  try {
-    const solicitudes = JSON.parse(localStorage.getItem(CLAVE_SOLICITUDES)) || []
-    guardarDato(
-      CLAVE_SOLICITUDES,
-      JSON.stringify(
-        solicitudes.map((s) => (s.codigo === prestamo.solicitud ? { ...s, estado: 'Entregada' } : s))
-      )
-    )
-  } catch {
-    /* sin acceso a localStorage */
-  }
-
-  return { ok: true, prestamo }
+  return operarHu4(['prestamos', 'solicitudes', 'inventario-estados'], () => {
+    const todos = leerListaHu4(CLAVE)
+    const indice = todos.findIndex((p) => p.codigo === codigo)
+    const actual = todos[indice]
+    if (!actual || actual.estado !== 'Pendiente de entrega' || actual.entrega) {
+      throw new Error('El préstamo ya fue entregado, devuelto o no existe.')
+    }
+    const solicitudes = leerListaHu4(CLAVE_SOLICITUDES)
+    const solicitud = solicitudes.find((s) => s.codigo === actual.solicitud)
+    if (!solicitud || solicitud.estado !== 'Aprobada' || solicitud.unidad !== actual.unidad ||
+      solicitud.correo !== actual.correo || (solicitud.prestamo && solicitud.prestamo !== codigo)) {
+      throw new Error('La solicitud ya no está aprobada para esta unidad y préstamo.')
+    }
+    const producto = obtenerProducto(actual.productoId)
+    const unidad = producto?.unidades.find((u) => u.codigo === actual.unidad)
+    if (!unidad || unidad.estado !== 'Disponible') throw new Error('La unidad ya no está disponible para entregar.')
+    const dia = String(fechaEntrega || '').slice(0, 10)
+    if (!/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(fechaEntrega || '') ||
+      formatearFecha(dia) === '—' || dia < actual.desde || dia > actual.hasta || dia > hoyISO() || new Date(fechaEntrega) > new Date()) {
+      throw new Error('La fecha de entrega debe ser válida, estar en el rango aprobado y no ser futura.')
+    }
+    const compromisos = todos.filter((p) => p.codigo !== codigo && ['Entregado', 'Pendiente de entrega'].includes(p.estado) &&
+      (Number(p.productoId) === producto.id || producto.unidades.some((u) => u.codigo === p.unidad)))
+    if (!unidadesDisponiblesEnRango(producto, compromisos, [], actual.desde, actual.hasta).some((u) => u.codigo === unidad.codigo)) {
+      throw new Error('La unidad tiene otro préstamo que impide esta entrega.')
+    }
+    if (!Array.isArray(accesorios) || accesorios.some((a) => !a || typeof a.nombre !== 'string' || typeof a.entregado !== 'boolean')) {
+      throw new Error('Revisa los accesorios entregados.')
+    }
+    const prestamo = { ...actual, estado: 'Entregado', entrega: {
+      fechaEntrega, accesorios: accesorios.map((a) => ({ nombre: a.nombre, entregado: a.entregado })),
+      observaciones: String(observaciones).trim()
+    } }
+    prestamo.entrega.constancia = datosConstancia(prestamo, solicitud, obtenerCuenta(actual.correo), producto)
+    const cambio = cambiarEstadoUnidad(actual.unidad, 'Prestada')
+    if (!cambio.ok) throw new Error('No se pudo actualizar el estado de la unidad. La entrega no fue registrada.')
+    todos[indice] = prestamo
+    localStorage.setItem(CLAVE, JSON.stringify(todos))
+    localStorage.setItem(CLAVE_SOLICITUDES, JSON.stringify(solicitudes.map((s) =>
+      s.codigo === solicitud.codigo ? { ...s, estado: 'Entregada' } : s)))
+    return { ok: true, prestamo }
+  })
 }
 
 export function limiteRenovacion(prestamo) {

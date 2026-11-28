@@ -1,3 +1,5 @@
+import ConstanciaEntrega from '../comun/ConstanciaEntrega'
+import { constanciaDeSolicitud } from '../../data/Constancias'
 import './Solicitudes.css'
 import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
@@ -5,7 +7,7 @@ import HeaderEstudiante from '../Header/Header-Estudiante'
 import FooterEstudiante from '../Footer/Footer-Estudiante'
 import Error403 from '../comun/403'
 import { obtenerSesion, obtenerCuenta } from '../../data/cuentas'
-import { obtenerSolicitudes, retirarSolicitud } from '../../data/Solicitudes'
+import { useSolicitudes } from '../../context/solicitudes/SolicitudesContext'
 
 const FILTRO_TODOS = 'todos'
 const OPCIONES_ESTADO = ['Enviada', 'Aprobada', 'Entregada', 'Devuelta', 'Rechazada']
@@ -142,6 +144,7 @@ function AccionSolicitud({ solicitud, bloqueada, onRetirar, onVer, onCerrarBloqu
         </div>
       )
 
+    case 'Devuelta':
     case 'Entregada':
       return (
         <button type="button" className="solicitudes-accion" onClick={() => onVer('constancia')}>
@@ -176,7 +179,7 @@ function DetalleSolicitud({ solicitud, modo, onCerrar }) {
   return (
     <div className="solicitudes-modal-fondo" onClick={onCerrar}>
       <div
-        className="solicitudes-modal"
+        className={`solicitudes-modal ${modo === 'constancia' ? 'solicitudes-modal-constancia' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={titulos[modo]}
@@ -184,7 +187,9 @@ function DetalleSolicitud({ solicitud, modo, onCerrar }) {
       >
         <h2>{titulos[modo]}</h2>
 
-        {modo === 'motivo' ? (
+        {modo === 'constancia' ? (
+          <ConstanciaEntrega datos={constanciaDeSolicitud(solicitud, solicitud.correo)} />
+        ) : modo === 'motivo' ? (
           <p className="solicitudes-modal-texto">
             {solicitud.motivoRechazo || 'El encargado no registró un motivo.'}
           </p>
@@ -251,13 +256,12 @@ function ConfirmarRetiro({ solicitud, onConfirmar, onCancelar }) {
 
 function Solicitudes() {
   const navigate = useNavigate()
+  const { obtenerSolicitudes, retirarSolicitud } = useSolicitudes()
 
   const sesion = obtenerSesion()
   const cuenta = sesion ? obtenerCuenta(sesion.correo) : null
 
-  const [solicitudes, setSolicitudes] = useState(() =>
-    cuenta ? obtenerSolicitudes(cuenta.correo) : []
-  )
+  const solicitudes = cuenta ? obtenerSolicitudes(cuenta.correo) : []
   const [filtroEstado, setFiltroEstado] = useState(FILTRO_TODOS)
   const [desde, setDesde] = useState('')
   const [hasta, setHasta] = useState('')
@@ -293,7 +297,6 @@ function Solicitudes() {
       const respuesta = retirarSolicitud(cuenta.correo, solicitud.codigo)
 
       if (respuesta.ok) {
-        setSolicitudes(obtenerSolicitudes(cuenta.correo))
         setRetirada(true)
         return
       }

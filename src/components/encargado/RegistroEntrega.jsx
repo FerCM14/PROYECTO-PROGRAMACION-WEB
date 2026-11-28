@@ -6,23 +6,18 @@ import { useCuentas } from '../../context/cuentas/CuentasContext'
 import { useSolicitudes } from '../../context/solicitudes/SolicitudesContext'
 import { usePrestamos } from '../../context/prestamos/PrestamosContext'
 import { useCatalogo } from '../../context/catalogo/CatalogoContext'
-import { descargarConstanciaPdf } from '../../data/generarPdf'
+import ConstanciaEntrega from '../comun/ConstanciaEntrega'
+import { datosConstancia } from '../../data/Constancias'
 import HeaderEncargado from '../Header/Header-Encargado'
 import Operacion from '../Extra/Operacion'
 import FooterEncargado from '../Footer/Footer-Encargado'
 import './RegistroEntrega.css'
 
 // Rutas del encargado
-const RUTA_INVENTARIO = '/encargado/aprobacion-entrega'
 const RUTA_BANDEJA = '/encargado/aprobacion-entrega'
 
 const HORA_DEVOLUCION = '19:00'
 
-
-const pick = (obj, claves) => {
-  for (const c of claves) if (obj?.[c]) return obj[c]
-  return ''
-}
 
 const fmtFecha = (iso) => {
   if (!iso) return '-'
@@ -30,13 +25,11 @@ const fmtFecha = (iso) => {
   return `${d}/${m}/${a}`
 }
 
-// 'AAAA-MM-DDTHH:mm' -> 'dd/mm/aaaa hh:mm'
-const fmtFechaHora = (valor) => (valor ? `${fmtFecha(valor)} ${String(valor).slice(11, 16)}` : '-')
 
 export default function RegistroEntrega() {
   const { obtenerPrestamo, registrarEntrega } = usePrestamos()
   const { obtenerTodasLasSolicitudes } = useSolicitudes()
-  const { obtenerProducto, RECOJO } = useCatalogo()
+  const { obtenerProducto } = useCatalogo()
   const { obtenerCuenta } = useCuentas()
   const params = useParams()
   const codigo =
@@ -54,13 +47,12 @@ export default function RegistroEntrega() {
   const cuenta = prestamo ? obtenerCuenta(prestamo.correo) : null
   const producto = prestamo?.productoId != null ? obtenerProducto(prestamo.productoId) : null
 
-  const PENALIDAD_DIA = producto?.penalizacion ?? 15
   const listaAccesorios = producto?.accesorios || []
   const yaEntregado = prestamo?.entrega || null
 
   const [marcados, setMarcados] = useState(() => {
     const base = Object.fromEntries(listaAccesorios.map((n) => [n, true]))
-    yaEntregado?.accesorios.forEach((a) => (base[a.nombre] = a.entregado))
+    yaEntregado?.accesorios?.forEach((a) => (base[a.nombre] = a.entregado))
     return base
   })
   const [fecha, setFecha] = useState(
@@ -71,16 +63,18 @@ export default function RegistroEntrega() {
   const [error, setError] = useState('')
 
   // Solo se registra la entrega de solicitudes aprobadas que ya tienen su código de préstamo
-  const valido = prestamo && cuenta && solicitud && ['Aprobada', 'Entregada'].includes(solicitud.estado)
+  const valido = prestamo && cuenta && solicitud && (['Aprobada', 'Entregada'].includes(solicitud.estado) || Boolean(prestamo.entrega))
+
+  const buscarEnCabecera = (texto) => navigate(`/encargado/aprobacion-entrega?q=${encodeURIComponent(texto)}`)
 
   const layout = (contenido) => (
-    <div className="re-app">
-      <HeaderEncargado />
-      <div className="re-body">
-        <div className="re-side">
-          <Operacion />
+    <div className="entrega-app">
+      <HeaderEncargado onBuscar={buscarEnCabecera} />
+      <div className="entrega-body">
+        <div className="entrega-side">
+          <Operacion activo="solicitudes" />
         </div>
-        <div className="re-main">{contenido}</div>
+        <div className="entrega-main">{contenido}</div>
       </div>
       <FooterEncargado />
     </div>
@@ -89,8 +83,8 @@ export default function RegistroEntrega() {
   if (!valido) {
     return layout(
       <>
-        <h1 className="re-titulo">Registrar entrega</h1>
-        <p className="re-vacio">
+        <h1 className="entrega-titulo">Registrar entrega</h1>
+        <p className="entrega-vacio">
           No se encontró un préstamo aprobado{codigo ? <> con el código <b>{codigo}</b></> : ''}. Aprueba la solicitud primero desde la{' '}
           <Link to={RUTA_BANDEJA}>bandeja de solicitudes</Link>.
         </p>
@@ -117,68 +111,54 @@ export default function RegistroEntrega() {
       return
     }
     const accesorios = listaAccesorios.map((nombre) => ({ nombre, entregado: Boolean(marcados[nombre]) }))
+    if (!window.confirm('¿Confirmas la entrega de esta unidad y los accesorios seleccionados?')) return
     const r = registrarEntrega(prestamo.codigo, { fechaEntrega: fecha, accesorios, observaciones })
     if (!r.ok) {
-      setError('No se pudo registrar la entrega.')
+      setError(r.motivo || 'No se pudo registrar la entrega.')
       return
     }
     setError('')
     setRegistro(r.prestamo.entrega)
   }
 
-  const accesoriosConstancia = registro?.accesorios || []
-
-  const datosPdf = registro && {
-    codigo: prestamo.codigo,
-    estudiante: `${cuenta.nombres} ${cuenta.apellidos}`,
-    estudianteSub: `${cuenta.carrera}${cuenta.ciclo ? ` · ${cuenta.ciclo}` : ''}`,
-    curso: pick(solicitud, ['curso', 'cursoAsociado']),
-    docente: pick(solicitud, ['docente', 'profesor']),
-    equipo: producto?.titulo || prestamo.equipo,
-    unidad: prestamo.unidad,
-    almacen: RECOJO.lugar,
-    entrega: fmtFechaHora(registro.fechaEntrega),
-    devolucion,
-    accesorios: accesoriosConstancia,
-    penalidad: PENALIDAD_DIA
-  }
 
   return layout(
     <>
-      <p className="re-migas">
+      <p className="entrega-migas">
         <Link to={RUTA_BANDEJA}>Solicitudes</Link> / {prestamo.codigo} / Registrar entrega
       </p>
-      <h1 className="re-titulo">Registrar entrega</h1>
+      <h1 className="entrega-titulo">Registrar entrega</h1>
 
-      <div className={`re-grid ${registrado ? 'con-constancia' : ''}`}>
+      {registrado && <p role="status">Entrega registrada. La constancia está disponible para ambas partes.</p>}
+      <div className={`entrega-grid ${registrado ? 'con-constancia' : ''}`}>
         {/* ---------- Registro de entrega ---------- */}
-        <section className="re-panel re-no-print">
-          <div className="re-resumen">
+        <section className="entrega-panel entrega-no-print">
+          <div className="entrega-resumen">
             <div>
-              <span className="re-etiqueta">Estudiante</span>
+              <span className="entrega-etiqueta">Estudiante</span>
               <p>{estudiante}</p>
             </div>
             <div>
-              <span className="re-etiqueta">Código de préstamo</span>
-              <p className="re-mono">{prestamo.codigo}</p>
+              <span className="entrega-etiqueta">Código de préstamo</span>
+              <p className="entrega-mono">{prestamo.codigo}</p>
             </div>
             <div>
-              <span className="re-etiqueta">Equipo y unidad</span>
-              <p className="re-mono">
+              <span className="entrega-etiqueta">Equipo y unidad</span>
+              <p className="entrega-mono">
                 {producto?.titulo || prestamo.equipo} · {prestamo.unidad}
               </p>
             </div>
             <div>
-              <span className="re-etiqueta">Devolución pactada</span>
-              <p className="re-mono">{devolucion}</p>
+              <span className="entrega-etiqueta">Devolución pactada</span>
+              <p className="entrega-mono">{devolucion}</p>
             </div>
           </div>
 
-          <span className="re-etiqueta">Accesorios entregados</span>
-          <div className="re-accesorios">
-            {listaAccesorios.length === 0 && <p className="re-nota">Este equipo no tiene accesorios registrados.</p>}
+          <span className="entrega-etiqueta">Accesorios entregados</span>
+          <div className="entrega-accesorios">
+            {listaAccesorios.length === 0 && <p className="entrega-nota">Este equipo no tiene accesorios registrados.</p>}
             {listaAccesorios.map((nombre) => (
-              <label key={nombre} className={`re-accesorio ${marcados[nombre] ? '' : 'no'}`}>
+              <label key={nombre} className={`entrega-accesorio ${marcados[nombre] ? '' : 'no'}`}>
                 <input
                   type="checkbox"
                   checked={Boolean(marcados[nombre])}
@@ -191,20 +171,23 @@ export default function RegistroEntrega() {
             ))}
           </div>
 
-          <div className="re-fila">
-            <label className="re-campo">
-              <span className="re-etiqueta">Fecha de entrega</span>
+          <div className="entrega-fila">
+            <label className="entrega-campo">
+              <span className="entrega-etiqueta">Fecha de entrega</span>
               <input
                 type="datetime-local"
                 min={`${prestamo.desde}T00:00`}
                 max={`${prestamo.hasta}T23:59`}
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'error-entrega' : undefined}
                 value={fecha}
                 disabled={registrado}
                 onChange={(e) => setFecha(e.target.value)}
               />
+              {error && <p id="error-entrega" role="alert" className="entrega-error">{error}</p>}
             </label>
-            <label className="re-campo re-ancho">
-              <span className="re-etiqueta">Observaciones del estado inicial</span>
+            <label className="entrega-campo entrega-ancho">
+              <span className="entrega-etiqueta">Observaciones del estado inicial</span>
               <textarea
                 rows={3}
                 value={observaciones}
@@ -215,13 +198,13 @@ export default function RegistroEntrega() {
             </label>
           </div>
 
-          {error && <p role="alert" className="re-error">{error}</p>}
 
-          <div className="re-pie">
-            <button type="button" className="re-cancelar" onClick={() => navigate(RUTA_INVENTARIO)}>
-              {registrado ? 'Ir al inventario' : 'Cancelar'}
+
+          <div className="entrega-pie">
+            <button type="button" className="entrega-cancelar" onClick={() => navigate(RUTA_BANDEJA)}>
+              {registrado ? 'Volver a solicitudes' : 'Cancelar'}
             </button>
-            <button type="button" className="re-btn primario" disabled={registrado} onClick={registrar}>
+            <button type="button" className="entrega-btn primario" disabled={registrado} onClick={registrar}>
               {registrado ? 'Entrega registrada' : 'Registrar entrega y generar constancia'}
             </button>
           </div>
@@ -229,92 +212,7 @@ export default function RegistroEntrega() {
 
         {/* ---------- Constancia de entrega ---------- */}
         {registrado && (
-          <section className="re-panel re-panel-constancia">
-            <div className="re-constancia-cab re-no-print">
-              <h2>Constancia de entrega</h2>
-              <div className="re-acciones">
-                <button type="button" className="re-btn outline" onClick={() => descargarConstanciaPdf(datosPdf)}>
-                  Descargar PDF
-                </button>
-                <button type="button" className="re-btn primario" onClick={() => window.print()}>
-                  Imprimir
-                </button>
-              </div>
-            </div>
-
-            <article className="re-hoja">
-              <header className="re-hoja-cab">
-                <div>
-                  <span className="re-etiqueta">Universidad de Lima · Facultad de Ingeniería</span>
-                  <h3>Constancia de entrega de equipo</h3>
-                </div>
-                <div className="re-hoja-codigo">
-                  <span className="re-etiqueta">Código de préstamo</span>
-                  <p className="re-mono">{prestamo.codigo}</p>
-                </div>
-              </header>
-
-              <div className="re-hoja-datos">
-                <div>
-                  <span className="re-etiqueta">Estudiante</span>
-                  <p>{datosPdf.estudiante}</p>
-                  <small>{datosPdf.estudianteSub}</small>
-                </div>
-                <div>
-                  <span className="re-etiqueta">Curso asociado</span>
-                  <p>{datosPdf.curso || '-'}</p>
-                  {datosPdf.docente && <small>Docente: {datosPdf.docente}</small>}
-                </div>
-                <div>
-                  <span className="re-etiqueta">Equipo y unidad</span>
-                  <p>{datosPdf.equipo}</p>
-                  <p className="re-mono">
-                    {prestamo.unidad} · {RECOJO.lugar}
-                  </p>
-                </div>
-                <div>
-                  <span className="re-etiqueta">Fechas</span>
-                  <p className="re-mono">Entrega: {datosPdf.entrega}</p>
-                  <p className="re-mono">Devolución: {devolucion}</p>
-                </div>
-              </div>
-
-              <span className="re-etiqueta">Accesorios entregados</span>
-              <table className="re-tabla">
-                <thead>
-                  <tr>
-                    <th>Accesorio</th>
-                    <th>Entregado</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {accesoriosConstancia.map((a) => (
-                    <tr key={a.nombre}>
-                      <td>{a.nombre}</td>
-                      <td>{a.entregado ? 'Sí' : 'No'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-
-              <p className="re-declaracion">
-                Declaro recibir el equipo en las condiciones descritas y me comprometo a devolverlo en la fecha pactada.
-                El retraso genera una penalidad de <span className="re-mono">S/ {PENALIDAD_DIA.toFixed(2)}</span> por día
-                y suspende nuevos préstamos.
-              </p>
-
-              <div className="re-firmas">
-                <div>
-                  <hr />
-                  <small>Firma del estudiante</small>
-                </div>
-                <div>
-                  <hr />
-                  <small>Firma del encargado de almacén</small>
-                </div>
-              </div>
-            </article>
-          </section>
+          <ConstanciaEntrega datos={datosConstancia(prestamo, solicitud, cuenta, producto)} />
         )}
       </div>
     </>
