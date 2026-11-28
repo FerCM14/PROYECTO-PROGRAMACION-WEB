@@ -5,6 +5,7 @@ import { obtenerTodasLasSolicitudes } from '../../data/Solicitudes'
 import { guardarCambios as guardarSolicitud } from '../../data/Aprobaciones'
 import { crearPrestamo as crearRegistroPrestamo } from '../../data/Identificacion'
 
+// Estado compartido de la bandeja de solicitudes del encargado.
 const AprobacionesContext = createContext(null)
 
 export function AprobacionesProvider({ children }) {
