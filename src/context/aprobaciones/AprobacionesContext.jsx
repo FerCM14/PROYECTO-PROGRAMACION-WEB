@@ -1,9 +1,8 @@
-import { useActualizacion } from '../DatosContext'
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useState } from 'react'
+import { useActualizacion } from '../DatosContext'
 import { obtenerTodasLasSolicitudes } from '../../data/Solicitudes'
-import { guardarCambios as guardarSolicitud } from '../../data/Aprobaciones'
-import { crearPrestamo as crearRegistroPrestamo } from '../../data/Identificacion'
+import { aprobarSolicitud, rechazarSolicitud, reprogramarSolicitud } from '../../data/Aprobaciones'
 
 // Estado compartido de la bandeja de solicitudes del encargado.
 const AprobacionesContext = createContext(null)
@@ -11,30 +10,19 @@ const AprobacionesContext = createContext(null)
 export function AprobacionesProvider({ children }) {
   useActualizacion()
   const solicitudes = obtenerTodasLasSolicitudes()
-
   const [error, setError] = useState('')
 
-  function crearPrestamo(datos) {
-    try {
-      return crearRegistroPrestamo(datos)
-    } catch {
-      setError('No se pudo guardar el préstamo. Revisa el almacenamiento del navegador.')
-      return { ok: false }
-    }
+  function ejecutar(operacion, argumentos) {
+    const resultado = operacion(...argumentos)
+    setError(resultado.ok ? '' : resultado.motivo)
+    return resultado
   }
 
-  function guardarCambios(codigo, cambios) {
-    try {
-      guardarSolicitud(codigo, cambios)
-      setError('')
-      return true
-    } catch (fallo) {
-      setError(fallo.message)
-      return false
-    }
-  }
-
-  return <AprobacionesContext.Provider value={{ error, solicitudes, guardarCambios, crearPrestamo, obtenerTodasLasSolicitudes }}>
+  return <AprobacionesContext.Provider value={{ error, solicitudes,
+    aprobar: (...args) => ejecutar(aprobarSolicitud, args),
+    rechazar: (...args) => ejecutar(rechazarSolicitud, args),
+    reprogramar: (...args) => ejecutar(reprogramarSolicitud, args)
+  }}>
     {children}
   </AprobacionesContext.Provider>
 }

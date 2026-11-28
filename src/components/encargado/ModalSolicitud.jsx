@@ -1,10 +1,11 @@
-import { desdeDe, hastaDe, equipoDe, fmt, soles } from '../../data/Aprobaciones'
-const MOTIVOS_RECHAZO = ['Penalidad pendiente', 'Sin unidades disponibles', 'Equipo en mantenimiento', 'Datos incompletos', 'Otro']
+import { desdeDe, hastaDe, equipoDe, fmt, soles, MOTIVOS_RECHAZO } from '../../data/Aprobaciones'
 
-export default function ModalSolicitud({ modal, cerrar, unidadElegida, setUnidadElegida, confirmarAprobacion, propuestaDe, confirmarPropuesta, motivoRechazo, setMotivoRechazo, detalleRechazo, setDetalleRechazo, confirmarRechazo }) {
+
+export default function ModalSolicitud({ modal, cerrar, unidadElegida, setUnidadElegida, confirmarAprobacion, error, errorDetalle, confirmarPropuesta, motivoRechazo, setMotivoRechazo, detalleRechazo, setDetalleRechazo, confirmarRechazo }) {
   return (
 <div className="ae-overlay" onClick={cerrar}>
           <div className="ae-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            {error && <p role="alert" className="ae-aviso rojo">{error}</p>}
             {modal.unidadCambio && <p className="ae-aviso amarillo" role="status">La unidad seleccionada ya no está disponible. Revisa las opciones antes de continuar.</p>}
             {/* 4.2 Aprobar: asignar unidad */}
             {modal.tipo === 'aprobar' && (
@@ -28,6 +29,7 @@ export default function ModalSolicitud({ modal, cerrar, unidadElegida, setUnidad
                         onChange={() => setUnidadElegida(u.codigo)}
                       />
                       <span className="ae-mono">{u.codigo}</span>
+                      <span>{u.ubicacion || 'Sin ubicación registrada'}</span>
                     </label>
                   ))}
                 </div>
@@ -70,9 +72,9 @@ export default function ModalSolicitud({ modal, cerrar, unidadElegida, setUnidad
                 <button type="button" className="ae-btn deshabilitado" disabled>
                   Aprobar y asignar
                 </button>
-                <button type="button" className="ae-btn outline" onClick={confirmarPropuesta}>
-                  Proponer del {fmt(propuestaDe(modal.fila).inicio, false)} al {fmt(propuestaDe(modal.fila).fin, false)}
-                </button>
+                {modal.propuesta ? <button type="button" className="ae-btn outline" onClick={confirmarPropuesta}>
+                  Confirmar nuevas fechas: {fmt(modal.propuesta.inicio, false)} al {fmt(modal.propuesta.fin, false)}
+                </button> : <p role="status">No se encontró un rango con cupo dentro de los próximos 60 días.</p>}
                 <div className="ae-modal-pie">
                   <button type="button" className="ae-btn neutro" onClick={cerrar}>
                     Cancelar
@@ -97,14 +99,18 @@ export default function ModalSolicitud({ modal, cerrar, unidadElegida, setUnidad
                   </select>
                 </label>
                 <label className="ae-campo">
-                  <span className="ae-etiqueta">Detalle</span>
+                  <span className="ae-etiqueta">Detalle{motivoRechazo === 'Otro' ? ' *' : ''}</span>
                   <textarea
+                    required={motivoRechazo === 'Otro'}
+                    aria-invalid={Boolean(errorDetalle)}
+                    aria-describedby={errorDetalle ? 'error-rechazo' : undefined}
                     rows={4}
                     value={detalleRechazo}
                     onChange={(e) => setDetalleRechazo(e.target.value)}
                     placeholder="Explica el motivo a la estudiante"
                   />
                 </label>
+                {errorDetalle && <p id="error-rechazo" className="ae-aviso rojo" role="alert">{errorDetalle}</p>}
                 <div className="ae-aviso amarillo">Este texto será visible para la estudiante en su detalle de solicitud.</div>
                 <div className="ae-modal-pie">
                   <button type="button" className="ae-btn neutro" onClick={cerrar}>
