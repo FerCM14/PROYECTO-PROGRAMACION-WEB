@@ -72,3 +72,19 @@ export function hayCupoEquipo(producto, prestamos, confirmadas, desde, hasta, ho
     )
   )
 }
+
+// Usa la misma capacidad y los mismos puntos de cambio que reservas y catálogo.
+// Además, asignar esta unidad no debe desplazar reservas ya confirmadas.
+export function unidadesDisponiblesEnRango(producto, prestamos, confirmadas, desde, hasta, hoy = hoyISO()) {
+  if (!producto || !hayCupoEquipo(producto, prestamos, confirmadas, desde, hasta, hoy)) return []
+  return unidadesActivas(producto).filter((unidad) => {
+    if (!hayCupoEquipo({ unidades: [unidad] }, prestamos, [], desde, hasta, hoy)) return false
+    const asignado = { unidad: unidad.codigo, estado: 'Pendiente de entrega', desde, hasta }
+    const anteriores = []
+    return confirmadas.every((reserva) => {
+      const disponible = hayCupoEquipo(producto, [...prestamos, asignado], anteriores, reserva.desde, reserva.hasta, hoy)
+      anteriores.push(reserva)
+      return disponible
+    })
+  })
+}
