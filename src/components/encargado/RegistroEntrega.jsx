@@ -13,11 +13,11 @@ import FooterEncargado from '../Footer/Footer-Encargado'
 import './RegistroEntrega.css'
 
 // Rutas del encargado
-const RUTA_INVENTARIO = '/encargado/inventario'
-const RUTA_BANDEJA = '/encargado/inventario'
+const RUTA_INVENTARIO = '/encargado/aprobacion-entrega'
+const RUTA_BANDEJA = '/encargado/aprobacion-entrega'
 
 const HORA_DEVOLUCION = '19:00'
-const PENALIDAD_DIA = 15
+
 
 const pick = (obj, claves) => {
   for (const c of claves) if (obj?.[c]) return obj[c]
@@ -54,6 +54,7 @@ export default function RegistroEntrega() {
   const cuenta = prestamo ? obtenerCuenta(prestamo.correo) : null
   const producto = prestamo?.productoId != null ? obtenerProducto(prestamo.productoId) : null
 
+  const PENALIDAD_DIA = producto?.penalizacion ?? 15
   const listaAccesorios = producto?.accesorios || []
   const yaEntregado = prestamo?.entrega || null
 
