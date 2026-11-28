@@ -1,16 +1,16 @@
+import ModalSolicitud from './ModalSolicitud'
 // src/pages/AprobacionEntrega.jsx
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { obtenerTodasLasSolicitudes } from '../../data/Solicitudes'
+import { useAprobaciones } from '../../context/aprobaciones/AprobacionesContext'
+import { claveDe, desdeDe, hastaDe, equipoDe, motivoDe, fmt, sumarDias, soles, buscarProducto, antiguedad, unidadesLibres } from '../../data/Aprobaciones'
 import { obtenerCuenta } from '../../data/cuentas'
-import { crearPrestamo } from '../../data/Identificacion'
 import { PRODUCTOS, CATEGORIAS, obtenerProducto } from '../../data/Producto'
 import HeaderEncargado from '../Header/Header-Encargado'
 import Operacion from '../Extra/Operacion'
 import FooterEncargado from '../Footer/Footer-Encargado'
 import './AprobacionEntrega.css'
 
-const CLAVE_SOLICITUDES = 'solicitudes'
 const POR_PAGINA = 7
 const DIAS_PROPUESTA = 5
 
@@ -24,86 +24,15 @@ const MOTIVOS_RECHAZO = [
 
 /* ---------- Utilidades ---------- */
 
-// Los nombres de campo de la solicitud pueden variar: se toma el primero que exista
-const pick = (obj, claves, defecto = '') => {
-  for (const c of claves) if (obj[c] !== undefined && obj[c] !== null && obj[c] !== '') return obj[c]
-  return defecto
-}
-const claveDe = (obj, claves, defecto) => claves.find((c) => obj[c] !== undefined) || defecto
-
-const desdeDe = (s) => pick(s, ['fechaInicio', 'desde', 'inicio', 'fechaRecojo'])
-const hastaDe = (s) => pick(s, ['fechaFin', 'hasta', 'fin', 'fechaDevolucion', 'devolucion'])
-const equipoDe = (s) => pick(s, ['equipo', 'nombreEquipo', 'producto', 'nombreProducto'])
-const motivoDe = (s) => pick(s, ['motivo', 'proposito', 'uso', 'descripcion'])
-
-function buscarProducto(s) {
-  const id = pick(s, ['productoId', 'idProducto', 'equipoId', 'idEquipo'], null)
-  if (id !== null) return obtenerProducto(id)
-  const codigo = pick(s, ['codigoProducto', 'codigoEquipo'], null)
-  const nombre = String(equipoDe(s)).toLowerCase()
-  const p = PRODUCTOS.find(
-    (x) => (codigo && x.codigo === codigo) || (nombre && x.nombre.toLowerCase() === nombre)
-  )
-  return p ? obtenerProducto(p.id) : null
-}
-
-const fmt = (iso, conAnio = true) => {
-  if (!iso) return '—'
-  const [a, m, d] = String(iso).slice(0, 10).split('-')
-  return conAnio ? `${d}/${m}/${a}` : `${d}/${m}`
-}
-
-const sumarDias = (iso, dias) => {
-  const f = new Date(`${iso}T12:00:00`)
-  f.setDate(f.getDate() + dias)
-  return f.toISOString().slice(0, 10)
-}
-
-const soles = (n) => `S/ ${Number(n || 0).toFixed(2)}`
-
-function antiguedad(s) {
-  const base = s.creada || s.fecha
-  if (!base) return '—'
-  const ms = Date.now() - new Date(String(base).length > 10 ? base : `${base}T00:00:00`).getTime()
-  const horas = Math.floor(ms / 36e5)
-  if (horas < 1) return 'hace un momento'
-  if (horas < 24) return `hace ${horas} h`
-  return `hace ${Math.floor(horas / 24)} d`
-}
-
-function guardarCambios(codigo, cambios) {
-  try {
-    const lista = JSON.parse(localStorage.getItem(CLAVE_SOLICITUDES)) || []
-    localStorage.setItem(
-      CLAVE_SOLICITUDES,
-      JSON.stringify(lista.map((s) => (s.codigo === codigo ? { ...s, ...cambios } : s)))
-    )
-  } catch {
-    /* sin acceso a localStorage */
-  }
-}
-
-// Unidades "Disponible" que no están asignadas a otra solicitud que se cruce con el rango
-function unidadesLibres(producto, desde, hasta, todas, codigoActual) {
-  if (!producto) return []
-  return producto.unidades.filter((u) => {
-    if (u.estado !== 'Disponible') return false
-    return !todas.some(
-      (o) =>
-        o.codigo !== codigoActual &&
-        ['Aprobada', 'Entregada'].includes(o.estado) &&
-        o.unidad === u.codigo &&
-        desdeDe(o) <= hasta &&
-        hastaDe(o) >= desde
-    )
-  })
-}
-
 /* ---------- Componente ---------- */
 
 export default function AprobacionEntrega() {
   const navigate = useNavigate()
-  const [solicitudes, setSolicitudes] = useState(() => obtenerTodasLasSolicitudes())
+  const { error, solicitudes, guardarCambios, crearPrestamo, obtenerTodasLasSolicitudes } = useAprobaciones()
+  const [filtroEquipo, setFiltroEquipo] = useState('todos')
+  const [fechaDesde, setFechaDesde] = useState('')
+  const [fechaHasta, setFechaHasta] = useState('')
+  const [aviso, setAviso] = useState('')
   const [filtroEstado, setFiltroEstado] = useState('Enviada')
   const [filtroCategoria, setFiltroCategoria] = useState('todas')
   const [busqueda, setBusqueda] = useState('')
@@ -113,7 +42,6 @@ export default function AprobacionEntrega() {
   const [motivoRechazo, setMotivoRechazo] = useState(MOTIVOS_RECHAZO[0])
   const [detalleRechazo, setDetalleRechazo] = useState('')
 
-  const recargar = () => setSolicitudes(obtenerTodasLasSolicitudes())
 
   // Solo solicitudes de usuarios registrados (existen en Cuentas)
   const filas = useMemo(
@@ -142,10 +70,13 @@ export default function AprobacionEntrega() {
 
   const visibles = filas.filter(({ s, cuenta, producto }) => {
     if (filtroEstado !== 'todas' && s.estado !== filtroEstado) return false
+    if (filtroEquipo !== 'todos' && String(producto?.id) !== filtroEquipo) return false
+    if (fechaDesde && hastaDe(s) < fechaDesde) return false
+    if (fechaHasta && desdeDe(s) > fechaHasta) return false
     if (filtroCategoria !== 'todas' && producto?.categoria !== filtroCategoria) return false
     const q = busqueda.trim().toLowerCase()
     if (!q) return true
-    const texto = `${cuenta.nombres} ${cuenta.apellidos} ${cuenta.carrera} ${equipoDe(s)} ${motivoDe(s)} ${s.codigo}`
+    const texto = `${cuenta.nombres} ${cuenta.apellidos} ${cuenta.carrera} ${equipoDe(s)} ${motivoDe(s)} ${s.curso || s.cursoAsociado || ''} ${s.codigo}`
     return texto.toLowerCase().includes(q)
   })
 
@@ -191,20 +122,21 @@ export default function AprobacionEntrega() {
       desde: desdeDe(s),
       hasta: hastaDe(s)
     })
-    guardarCambios(s.codigo, { estado: 'Aprobada', unidad: unidadElegida, prestamo: prestamo.codigo })
-    recargar()
+    if (!guardarCambios(s.codigo, { estado: 'Aprobada', unidad: unidadElegida, prestamo: prestamo.codigo })) return
     cerrar()
+    setAviso('Solicitud aprobada. Ya puedes registrar la entrega.')
     setFiltroEstado('Aprobada')
   }
 
   const confirmarRechazo = () => {
     const detalle = detalleRechazo.trim()
-    guardarCambios(modal.fila.s.codigo, {
+    const guardado = guardarCambios(modal.fila.s.codigo, {
       estado: 'Rechazada',
       motivoRechazo: detalle ? `${motivoRechazo}: ${detalle}` : motivoRechazo
     })
-    recargar()
+    if (!guardado) return
     cerrar()
+    setAviso('Solicitud rechazada. El estudiante puede consultar el motivo.')
     setFiltroEstado('Rechazada')
   }
 
@@ -219,12 +151,11 @@ export default function AprobacionEntrega() {
   const confirmarPropuesta = () => {
     const { inicio, fin } = propuestaDe(modal.fila)
     const s = modal.fila.s
-    guardarCambios(s.codigo, {
+    if (!guardarCambios(s.codigo, {
       [claveDe(s, ['fechaInicio', 'desde', 'inicio'], 'fechaInicio')]: inicio,
       [claveDe(s, ['fechaFin', 'hasta', 'fin'], 'fechaFin')]: fin,
       reprogramada: true
-    })
-    recargar()
+    })) return
     cerrar()
   }
 
@@ -277,7 +208,17 @@ export default function AprobacionEntrega() {
             </div>
           )}
           <br />
+          {error && <p role="alert" className="ae-alerta">{error}</p>}
+          {aviso && <p role="status">{aviso}</p>}
           <div className="ae-filtros">
+            <label>Equipo:
+              <select value={filtroEquipo} onChange={(e) => { setFiltroEquipo(e.target.value); setPagina(1) }}>
+                <option value="todos">Todos</option>
+                {PRODUCTOS.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+              </select>
+            </label>
+            <label>Desde: <input type="date" value={fechaDesde} max={fechaHasta || undefined} onChange={(e) => { setFechaDesde(e.target.value); setPagina(1) }} /></label>
+            <label>Hasta: <input type="date" value={fechaHasta} min={fechaDesde || undefined} onChange={(e) => { setFechaHasta(e.target.value); setPagina(1) }} /></label>
             <label>
               <span>Estado:</span>
               <select
@@ -438,139 +379,7 @@ export default function AprobacionEntrega() {
       <FooterEncargado />
 
       {/* ---------- Modales ---------- */}
-      {modal && (
-        <div className="ae-overlay" onClick={cerrar}>
-          <div className="ae-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            {modal.unidadCambio && <p className="ae-aviso amarillo" role="status">La unidad seleccionada ya no está disponible. Revisa las opciones antes de continuar.</p>}
-            {/* 4.2 Aprobar: asignar unidad */}
-            {modal.tipo === 'aprobar' && (
-              <>
-                <h2>Aprobar solicitud</h2>
-                <p className="ae-modal-sub">
-                  {modal.fila.cuenta.nombres} {modal.fila.cuenta.apellidos} · {equipoDe(modal.fila.s)} ·{' '}
-                  {fmt(desdeDe(modal.fila.s), false)} → {fmt(hastaDe(modal.fila.s))}
-                </p>
-                {modal.fila.producto?.autorizacion && (
-                  <p className="ae-aviso amarillo">Este equipo requiere autorización del docente. Verifícala antes de aprobar la solicitud.</p>
-                )}
-                <p className="ae-etiqueta">Unidad a asignar</p>
-                <div className="ae-unidades">
-                  {modal.libres.map((u) => (
-                    <label key={u.codigo} className={unidadElegida === u.codigo ? 'sel' : ''}>
-                      <input
-                        type="radio"
-                        name="unidad"
-                        checked={unidadElegida === u.codigo}
-                        onChange={() => setUnidadElegida(u.codigo)}
-                      />
-                      <span className="ae-mono">{u.codigo}</span>
-                    </label>
-                  ))}
-                </div>
-                <p className="ae-meta">
-                  {modal.libres.length} {modal.libres.length === 1 ? 'unidad libre' : 'unidades libres'} en todo el rango
-                  solicitado.
-                </p>
-                <div className="ae-modal-pie">
-                  <button type="button" className="ae-btn neutro" onClick={cerrar}>
-                    Cancelar
-                  </button>
-                  <button type="button" className="ae-btn primario" onClick={confirmarAprobacion}>
-                    Aprobar y asignar
-                  </button>
-                </div>
-              </>
-            )}
-
-            {/* 4.3 Sin unidades en el rango o solicitante con deuda */}
-            {modal.tipo === 'bloqueo' && (
-              <>
-                <h2>Aprobar solicitud</h2>
-                <p className="ae-modal-sub">
-                  {modal.fila.cuenta.nombres} {modal.fila.cuenta.apellidos} · {equipoDe(modal.fila.s)} ·{' '}
-                  {fmt(desdeDe(modal.fila.s), false)} → {fmt(hastaDe(modal.fila.s))}
-                </p>
-                {modal.fila.deuda && (
-                  <div className="ae-aviso rojo">
-                    La solicitante tiene una penalidad pendiente de <b className="ae-mono">{soles(modal.fila.deuda.monto)}</b>.
-                  </div>
-                )}
-                {modal.libres.length === 0 && (
-                  <div className="ae-aviso amarillo">
-                    No hay unidades libres en todo el rango.{' '}
-                    {modal.fila.producto?.proximaLiberacion
-                      ? `La primera se libera el ${fmt(modal.fila.producto.proximaLiberacion)}.`
-                      : 'No hay fecha de liberación registrada.'}
-                  </div>
-                )}
-                <button type="button" className="ae-btn deshabilitado" disabled>
-                  Aprobar y asignar
-                </button>
-                <button type="button" className="ae-btn outline" onClick={confirmarPropuesta}>
-                  Proponer del {fmt(propuestaDe(modal.fila).inicio, false)} al {fmt(propuestaDe(modal.fila).fin, false)}
-                </button>
-                <div className="ae-modal-pie">
-                  <button type="button" className="ae-btn neutro" onClick={cerrar}>
-                    Cancelar
-                  </button>
-                </div>
-              </>
-            )}
-
-            {/* 4.4 Rechazar */}
-            {modal.tipo === 'rechazar' && (
-              <>
-                <h2>Rechazar solicitud</h2>
-                <p className="ae-modal-sub">
-                  {modal.fila.cuenta.nombres} {modal.fila.cuenta.apellidos} · {equipoDe(modal.fila.s)}
-                </p>
-                <label className="ae-campo">
-                  <span className="ae-etiqueta">Motivo *</span>
-                  <select value={motivoRechazo} onChange={(e) => setMotivoRechazo(e.target.value)}>
-                    {MOTIVOS_RECHAZO.map((m) => (
-                      <option key={m}>{m}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="ae-campo">
-                  <span className="ae-etiqueta">Detalle</span>
-                  <textarea
-                    rows={4}
-                    value={detalleRechazo}
-                    onChange={(e) => setDetalleRechazo(e.target.value)}
-                    placeholder="Explica el motivo a la estudiante"
-                  />
-                </label>
-                <div className="ae-aviso amarillo">Este texto será visible para la estudiante en su detalle de solicitud.</div>
-                <div className="ae-modal-pie">
-                  <button type="button" className="ae-btn neutro" onClick={cerrar}>
-                    Cancelar
-                  </button>
-                  <button type="button" className="ae-btn peligro" onClick={confirmarRechazo}>
-                    Rechazar
-                  </button>
-                </div>
-              </>
-            )}
-
-            {/* Ver motivo */}
-            {modal.tipo === 'motivo' && (
-              <>
-                <h2>Motivo del rechazo</h2>
-                <p className="ae-modal-sub">
-                  {modal.fila.cuenta.nombres} {modal.fila.cuenta.apellidos} · {equipoDe(modal.fila.s)}
-                </p>
-                <p>{modal.fila.s.motivoRechazo || 'Sin motivo registrado.'}</p>
-                <div className="ae-modal-pie">
-                  <button type="button" className="ae-btn neutro" onClick={cerrar}>
-                    Cerrar
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      {modal && <ModalSolicitud modal={modal} cerrar={cerrar} unidadElegida={unidadElegida} setUnidadElegida={setUnidadElegida} confirmarAprobacion={confirmarAprobacion} alRechazar={alRechazar} propuestaDe={propuestaDe} confirmarPropuesta={confirmarPropuesta} motivoRechazo={motivoRechazo} setMotivoRechazo={setMotivoRechazo} detalleRechazo={detalleRechazo} setDetalleRechazo={setDetalleRechazo} confirmarRechazo={confirmarRechazo} />}
     </div>
   )
 }

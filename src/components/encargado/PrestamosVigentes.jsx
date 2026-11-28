@@ -1,6 +1,6 @@
 import { useActualizacion } from '../../context/DatosContext'
 // src/pages/encargado/PrestamosVigentes.jsx
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import HeaderEncargado from '../Header/Header-Encargado'
 import FooterEncargado from '../Footer/Footer-Encargado'
 import Operacion from '../Extra/Operacion'
@@ -64,6 +64,8 @@ function clasificar() {
 
 function PrestamosVigentes() {
   const navigate = useNavigate()
+  const [parametros] = useSearchParams()
+  const soloVencidos = parametros.get('vencidos') === '1'
   useActualizacion()
   const { vencidos, hoy, enCurso, total } = clasificar()
 
@@ -83,13 +85,14 @@ function PrestamosVigentes() {
         </aside>
 
         <main className="pv-main">
-          <h1 className="pv-titulo">Préstamos vigentes</h1>
+          <h1 className="pv-titulo">{soloVencidos ? 'Préstamos vencidos' : 'Préstamos vigentes'}</h1>
           <p className="pv-subtitulo">
             {total} {total === 1 ? 'préstamo activo' : 'préstamos activos'} · {hoy.length} vence
             hoy · {vencidos.length} {vencidos.length === 1 ? 'vencido' : 'vencidos'}
           </p>
 
-          {total === 0 && <p className="pv-vacio">No hay préstamos vigentes por ahora.</p>}
+          {soloVencidos && vencidos.length === 0 && <p className="pv-vacio">No hay préstamos vencidos.</p>}
+          {!soloVencidos && total === 0 && <p className="pv-vacio">No hay préstamos vigentes por ahora.</p>}
 
           {vencidos.length > 0 && (
             <section className="pv-seccion">
@@ -123,7 +126,7 @@ function PrestamosVigentes() {
             </section>
           )}
 
-          {hoy.length > 0 && (
+          {!soloVencidos && hoy.length > 0 && (
             <section className="pv-seccion">
               <h2 className="pv-etiqueta pv-etiqueta--ambar">VENCEN HOY · {hoy.length}</h2>
               <div className="pv-tabla pv-tabla--hoy">
@@ -147,7 +150,7 @@ function PrestamosVigentes() {
             </section>
           )}
 
-          {enCurso.length > 0 && (
+          {!soloVencidos && enCurso.length > 0 && (
             <section className="pv-seccion">
               <h2 className="pv-etiqueta">EN CURSO · {enCurso.length}</h2>
               <div className="pv-tabla">
