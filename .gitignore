@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Respaldos y archivos temporales locales
+.respaldo-local/
+tmp/
