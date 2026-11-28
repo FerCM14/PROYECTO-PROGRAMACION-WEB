@@ -1,3 +1,4 @@
+import { guardarDato } from './almacenamiento'
 // Base de datos de deudas por cuenta (localStorage).
 // Forma: { "correo@aloe.ulima.edu.pe": [ { codigo, dias, monto, pagada, fecha }, ... ] }
 
@@ -52,7 +53,7 @@ export function registrarDeuda(correo, { codigo = '', dias = 1 } = {}) {
   }
 
   todo[clave] = [...lista, deuda]
-  localStorage.setItem(CLAVE, JSON.stringify(todo))
+  guardarDato(CLAVE, JSON.stringify(todo))
   return deuda
 }
 
@@ -66,5 +67,5 @@ export function pagarDeuda(correo, codigo) {
     deuda.codigo === codigo ? { ...deuda, pagada: true } : deuda
   )
 
-  localStorage.setItem(CLAVE, JSON.stringify(todo))
+  guardarDato(CLAVE, JSON.stringify(todo))
 }

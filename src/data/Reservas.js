@@ -1,3 +1,4 @@
+import { guardarDato } from './almacenamiento'
 // src/data/Reservas.js
 // Registro de reservas anticipadas (el mismo que alimenta el calendario de
 // ocupación). Se guarda en localStorage.
@@ -33,14 +34,14 @@ function leer(migrar = true) {
     const migradas = (Array.isArray(antiguas) ? antiguas : [])
       .filter((r) => r.tipo === 'Reservada' && !lista.some((actual) => actual.id === r.id))
       .map((r) => ({ id:r.id, correo:r.correo, productoId:r.equipoId, desde:r.inicio, hasta:r.fin, creadaEn:Number(r.id) || 0, cancelada:false }))
-    if (migrar && migradas.length) localStorage.setItem(CLAVE, JSON.stringify([...lista, ...migradas]))
+    if (migrar && migradas.length) guardarDato(CLAVE, JSON.stringify([...lista, ...migradas]))
     return [...lista, ...migradas]
   } catch { return [] }
 }
 
 function guardar(lista) {
   try {
-    localStorage.setItem(CLAVE, JSON.stringify(lista))
+    guardarDato(CLAVE, JSON.stringify(lista))
     window.dispatchEvent(new Event('storage'))
   } catch (err) {
     console.error('Error guardando reservas:', err)

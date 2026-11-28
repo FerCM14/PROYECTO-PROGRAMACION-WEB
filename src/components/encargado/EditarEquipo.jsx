@@ -1,3 +1,4 @@
+import { guardarDato, eliminarDato } from '../../data/almacenamiento'
 import { useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import HeaderEncargado from '../Header/Header-Encargado'
@@ -284,7 +285,7 @@ function FormularioEquipo({ existente }) {
 
     let avisoEquipo = editando ? 'Cambios del equipo guardados.' : 'Equipo registrado correctamente.'
     try {
-      localStorage.removeItem(claveBorrador)
+      eliminarDato(claveBorrador)
     } catch {
       avisoEquipo += ' No se pudo quitar el borrador guardado.'
     }
@@ -294,7 +295,7 @@ function FormularioEquipo({ existente }) {
   function guardarBorrador() {
     if (lecturaEnCurso.current) return
     try {
-      localStorage.setItem(claveBorrador, JSON.stringify(form))
+      guardarDato(claveBorrador, JSON.stringify(form))
       setFormGuardado(form)
       setAvisoBorrador({ texto: 'Borrador guardado en este navegador.' })
     } catch {

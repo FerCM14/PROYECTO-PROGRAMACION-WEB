@@ -3,19 +3,19 @@ import { createContext, useContext, useEffect, useState } from 'react'
 
 const DatosContext = createContext(0)
 
-// También detecta escrituras de las páginas antiguas en la misma pestaña.
+// Señal compartida para actualizar los contextos después de una escritura.
 export function DatosProvider({ children }) {
   const [version, setVersion] = useState(0)
   useEffect(() => {
-    let anterior = JSON.stringify(localStorage)
-    const revisar = () => {
-      const actual = JSON.stringify(localStorage)
-      if (actual !== anterior) { anterior = actual; setVersion((v) => v + 1) }
-    }
-    const reloj = setInterval(revisar, 750)
+    const revisar = () => setVersion((actual) => actual + 1)
+    window.addEventListener('datos-actualizados', revisar)
     window.addEventListener('storage', revisar)
     window.addEventListener('focus', revisar)
-    return () => { clearInterval(reloj); window.removeEventListener('storage', revisar); window.removeEventListener('focus', revisar) }
+    return () => {
+      window.removeEventListener('datos-actualizados', revisar)
+      window.removeEventListener('storage', revisar)
+      window.removeEventListener('focus', revisar)
+    }
   }, [])
   return <DatosContext.Provider value={version}>{children}</DatosContext.Provider>
 }

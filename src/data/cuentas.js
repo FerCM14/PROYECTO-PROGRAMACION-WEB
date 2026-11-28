@@ -1,3 +1,4 @@
+import { guardarDato, eliminarDato } from './almacenamiento'
 import { obtenerPrestamos } from './Identificacion'
 import {obtenerEncargados, obtenerEncargado, cambiarContrasenaEncargado, restablecerContrasenaEncargado,} from './Encargadosstorage'
 import { obtenerTodasLasReservas, cancelarReserva } from './Reservas'
@@ -13,7 +14,7 @@ function normalizar(correo) {
 }
 
 function guardarCuentas(cuentas) {
-  localStorage.setItem(CLAVE_CUENTAS, JSON.stringify(cuentas))
+  guardarDato(CLAVE_CUENTAS, JSON.stringify(cuentas))
 }
 
 export function obtenerCuentas() {
@@ -172,7 +173,7 @@ export function actualizarPerfil(correo, cambios) {
 
   const sesion = obtenerSesion()
   if (sesion && sesion.correo === buscado) {
-    localStorage.setItem(
+    guardarDato(
       CLAVE_SESION,
       JSON.stringify({
         ...sesion,
@@ -208,8 +209,8 @@ export function iniciarSesion(correo, contrasena) {
     return { ok: false, motivo: 'bloqueada', razon: bloqueo?.motivo || cuenta.motivoBloqueo || 'Bloqueo registrado por el encargado.', detalle: bloqueo?.detalle || '' }
   }
 
-  localStorage.setItem('rol', cuenta.rol)
-  localStorage.setItem(
+  guardarDato('rol', cuenta.rol)
+  guardarDato(
     CLAVE_SESION,
     JSON.stringify({
       correo: cuenta.correo,
@@ -234,8 +235,8 @@ export function obtenerSesion() {
 }
 
 export function cerrarSesion() {
-  localStorage.removeItem('rol')
-  localStorage.removeItem(CLAVE_SESION)
+  eliminarDato('rol')
+  eliminarDato(CLAVE_SESION)
 }
 
 // Cuentas de prueba para el profesor (ver CUENTAS-DE-PRUEBA.md)

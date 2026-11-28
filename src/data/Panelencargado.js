@@ -1,3 +1,4 @@
+import { guardarDato } from './almacenamiento'
 // src/data/PanelEncargado.js
 // Datos compartidos por Header-Encargado, Footer-Encargado y Operacion.
 
@@ -29,12 +30,12 @@ export function useSolicitudesPendientes() {
   useEffect(() => {
     const refrescar = () => setTotal(contarSolicitudesPendientes())
     // localStorage no avisa los cambios hechos en la misma pestaña, por eso se revisa cada 1.5 s
-    const intervalo = setInterval(refrescar, 1500)
+    window.addEventListener('datos-actualizados', refrescar)
     window.addEventListener('storage', refrescar)
     window.addEventListener('focus', refrescar)
     refrescar()
     return () => {
-      clearInterval(intervalo)
+      window.removeEventListener('datos-actualizados', refrescar)
       window.removeEventListener('storage', refrescar)
       window.removeEventListener('focus', refrescar)
     }
@@ -91,7 +92,7 @@ export function obtenerSincronizacion() {
 export function registrarSincronizacion() {
   const ahora = new Date().toISOString()
   try {
-    localStorage.setItem(CLAVE_SYNC, ahora)
+    guardarDato(CLAVE_SYNC, ahora)
   } catch {
     /* sin almacenamiento disponible */
   }

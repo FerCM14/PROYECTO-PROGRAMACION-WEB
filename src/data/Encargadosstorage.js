@@ -1,3 +1,4 @@
+import { guardarDato } from './almacenamiento'
 // encargadosStorage.js
 // Almacén de encargados registrados.
 // Un navegador no puede escribir directamente en un archivo .js, así que los datos
@@ -20,7 +21,7 @@ function cargarDesdeStorage() {
 
 function persistir() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(encargados))
+    guardarDato(STORAGE_KEY, JSON.stringify(encargados))
   } catch (error) {
     console.error('No se pudo guardar en localStorage:', error)
   }
@@ -88,7 +89,7 @@ export function actualizarEncargado(correo, cambios) {
 
   const sesion = JSON.parse(localStorage.getItem('sesionActual') || 'null')
   if (sesion?.correo === e.correo) {
-    localStorage.setItem('sesionActual', JSON.stringify({
+    guardarDato('sesionActual', JSON.stringify({
       ...sesion, nombres: e.nombres, apellidos: e.apellidos, almacen: e.almacen,
     }))
   }

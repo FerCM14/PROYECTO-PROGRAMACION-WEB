@@ -105,6 +105,13 @@ export default function RegistroEntrega() {
   const alternar = (nombre) => setMarcados((m) => ({ ...m, [nombre]: !m[nombre] }))
 
   const registrar = () => {
+    const diaEntrega = fecha.slice(0, 10)
+    const hoy = new Date()
+    const hoyLocal = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`
+    if (diaEntrega < prestamo.desde || diaEntrega > prestamo.hasta || diaEntrega > hoyLocal) {
+      setError('La entrega debe estar dentro del rango aprobado y no puede ser futura.')
+      return
+    }
     if (!fecha) {
       setError('Indica la fecha y hora de entrega.')
       return
@@ -189,6 +196,8 @@ export default function RegistroEntrega() {
               <span className="re-etiqueta">Fecha de entrega</span>
               <input
                 type="datetime-local"
+                min={`${prestamo.desde}T00:00`}
+                max={`${prestamo.hasta}T23:59`}
                 value={fecha}
                 disabled={registrado}
                 onChange={(e) => setFecha(e.target.value)}
@@ -206,7 +215,7 @@ export default function RegistroEntrega() {
             </label>
           </div>
 
-          {error && <p className="re-error">{error}</p>}
+          {error && <p role="alert" className="re-error">{error}</p>}
 
           <div className="re-pie">
             <button type="button" className="re-cancelar" onClick={() => navigate(RUTA_INVENTARIO)}>

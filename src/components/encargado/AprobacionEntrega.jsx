@@ -113,7 +113,7 @@ export default function AprobacionEntrega() {
       setModal({ ...modal, tipo: libres.length ? 'aprobar' : 'bloqueo', libres, unidadCambio: true, fila: { ...modal.fila, producto: actual } })
       return
     }
-    const { prestamo } = crearPrestamo({
+    const resultado = crearPrestamo({
       solicitud: s.codigo,
       correo: cuenta.correo,
       productoId: producto?.id ?? null,
@@ -122,6 +122,8 @@ export default function AprobacionEntrega() {
       desde: desdeDe(s),
       hasta: hastaDe(s)
     })
+    if (!resultado.ok) return
+    const { prestamo } = resultado
     if (!guardarCambios(s.codigo, { estado: 'Aprobada', unidad: unidadElegida, prestamo: prestamo.codigo })) return
     cerrar()
     setAviso('Solicitud aprobada. Ya puedes registrar la entrega.')

@@ -1,3 +1,4 @@
+import { guardarDato } from './almacenamiento'
 import { PRODUCTOS, obtenerProducto } from './Producto'
 const CLAVE_SOLICITUDES = 'solicitudes'
 
@@ -51,7 +52,7 @@ export function antiguedad(s) {
 export function guardarCambios(codigo, cambios) {
   try {
     const lista = JSON.parse(localStorage.getItem(CLAVE_SOLICITUDES)) || []
-    localStorage.setItem(
+    guardarDato(
       CLAVE_SOLICITUDES,
       JSON.stringify(lista.map((s) => (s.codigo === codigo ? { ...s, ...cambios } : s)))
     )
