@@ -1,3 +1,4 @@
+import { guardarDato } from './almacenamiento'
 // src/data/Solicitudes.js
 // Datos de solicitudes guardados en localStorage.
 
@@ -13,7 +14,7 @@ function leerTodas() {
 }
 
 function guardarTodas(lista) {
-  localStorage.setItem(CLAVE, JSON.stringify(lista))
+  guardarDato(CLAVE, JSON.stringify(lista))
 }
 
 function generarCodigo(todas) {

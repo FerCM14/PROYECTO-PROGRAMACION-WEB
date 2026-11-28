@@ -1,3 +1,4 @@
+import { guardarDato } from './almacenamiento'
 // Base de datos de retrasos por cuenta (localStorage).
 // Forma: { "correo@aloe.ulima.edu.pe": [ { codigo, dias, fecha }, ... ] }
 
@@ -32,6 +33,6 @@ export function registrarRetraso(correo, { codigo = '', dias = 1 } = {}) {
   const retraso = { codigo, dias, fecha: new Date().toISOString() }
 
   todo[clave] = [...lista, retraso]
-  localStorage.setItem(CLAVE, JSON.stringify(todo))
+  guardarDato(CLAVE, JSON.stringify(todo))
   return retraso
 }

@@ -1,3 +1,4 @@
+import { guardarDato } from './almacenamiento'
 import { cambiarEstadoUnidad, obtenerProducto } from './Producto'
 import { diferenciaDias, formatearFecha, hoyISO } from './fechas.js'
 // src/data/Prestamos.js
@@ -31,7 +32,7 @@ function leer() {
 }
 
 function guardar(lista) {
-  localStorage.setItem(CLAVE, JSON.stringify(lista))
+  guardarDato(CLAVE, JSON.stringify(lista))
 }
 
 // PRE-AAAA-NNNN, correlativo sobre todos los préstamos
@@ -102,7 +103,7 @@ export function registrarEntrega(codigo, { fechaEntrega, accesorios, observacion
 
   try {
     const solicitudes = JSON.parse(localStorage.getItem(CLAVE_SOLICITUDES)) || []
-    localStorage.setItem(
+    guardarDato(
       CLAVE_SOLICITUDES,
       JSON.stringify(
         solicitudes.map((s) => (s.codigo === prestamo.solicitud ? { ...s, estado: 'Entregada' } : s))
@@ -178,7 +179,7 @@ export function registrarDevolucion(codigo, datos) {
 
   try {
     const solicitudes = JSON.parse(localStorage.getItem(CLAVE_SOLICITUDES)) || []
-    localStorage.setItem(
+    guardarDato(
       CLAVE_SOLICITUDES,
       JSON.stringify(
         solicitudes.map((s) => (s.codigo === prestamo.solicitud ? { ...s, estado: 'Devuelta' } : s))

@@ -1,3 +1,4 @@
+import { guardarDato } from './almacenamiento'
 // Base de datos de préstamos por cuenta (localStorage).
 // Forma: { "correo@aloe.ulima.edu.pe": [ { codigo, equipo, fecha }, ... ] }
 
@@ -37,6 +38,6 @@ export function registrarPrestamo(correo, { equipo = '' } = {}) {
   }
 
   todo[clave] = [...lista, prestamo]
-  localStorage.setItem(CLAVE, JSON.stringify(todo))
+  guardarDato(CLAVE, JSON.stringify(todo))
   return prestamo
 }

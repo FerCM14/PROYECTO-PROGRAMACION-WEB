@@ -1,3 +1,4 @@
+import { guardarDato } from './almacenamiento'
 import { obtenerInventario } from './Inventario'
 // src/data/Metricas.js
 // Cálculo de las métricas del Tablero y exportación a CSV.
@@ -275,5 +276,5 @@ export function obtenerPeriodoMetricas() {
   return periodoInicial()
 }
 export function guardarPeriodoMetricas(periodo) {
-  if (periodo.desde && periodo.hasta && periodo.desde <= periodo.hasta) localStorage.setItem('metricas-periodo', JSON.stringify(periodo))
+  if (periodo.desde && periodo.hasta && periodo.desde <= periodo.hasta) guardarDato('metricas-periodo', JSON.stringify(periodo))
 }

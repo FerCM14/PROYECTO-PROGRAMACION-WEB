@@ -1,3 +1,4 @@
+import { guardarDato, eliminarDato } from '../../data/almacenamiento'
 import './LoginPage.css'
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -140,9 +141,9 @@ function LoginPage() {
 
         try {
           if (recordar) {
-            localStorage.setItem(CLAVE_CORREO_RECORDADO, correo.trim().toLowerCase())
+            guardarDato(CLAVE_CORREO_RECORDADO, correo.trim().toLowerCase())
           } else {
-            localStorage.removeItem(CLAVE_CORREO_RECORDADO)
+            eliminarDato(CLAVE_CORREO_RECORDADO)
           }
         } catch {
           // sin almacenamiento: se ignora

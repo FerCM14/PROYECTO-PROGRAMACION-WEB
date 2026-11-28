@@ -155,3 +155,11 @@
   .ae-modal { animation: ae-aparece .15s ease-out; }
   @keyframes ae-aparece { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 }
+.ae-filtros select { max-width: 260px; }
+.ae-filtros input, .ae-filtros select, .ae-tabs button, .ae-btn { min-height: 40px; }
+.ae-filtros input:focus-visible, .ae-filtros select:focus-visible, .ae-app button:focus-visible { outline: 2px solid var(--verde); outline-offset: 2px; }
+@media (max-width: 600px) {
+  .ae-filtros label { width: 100%; justify-content: space-between; }
+  .ae-filtros select { min-width: 0; max-width: 75%; }
+  .ae-tabs { flex-wrap: wrap; }
+}

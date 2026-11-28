@@ -1,3 +1,4 @@
+import { guardarDato } from './almacenamiento'
 // Catálogo de equipos del almacén (datos de ejemplo).
 // duracionMax: días máximos de préstamo (null = sin límite)
 
@@ -182,7 +183,7 @@ function leerJSON(clave, defecto) {
 
 function guardarJSON(clave, valor) {
   try {
-    localStorage.setItem(clave, JSON.stringify(valor))
+    guardarDato(clave, JSON.stringify(valor))
     return true
   } catch {
     return false
