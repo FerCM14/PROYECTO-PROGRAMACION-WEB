@@ -20,8 +20,16 @@ npm run dev
 - `src/context/DatosContext.jsx`: actualización compartida de datos mediante `useActualizacion`.
 - `src/data`: datos iniciales y operaciones de persistencia y reglas de préstamos existentes.
 - `src/assets` y `public`: recursos gráficos.
-- `tmp`: respaldos y herramientas auxiliares anteriores; no forman parte de la aplicación.
+- Los respaldos y temporales locales están excluidos del repositorio.
 
 Las páginas delegan la interfaz a componentes, y los proveedores envuelven el router como en las guías de React. Se conserva la persistencia en localStorage. El contexto de datos mantiene la detección de cambios de las operaciones existentes para conservar su sincronización; el almacenamiento no es un servidor ni una base de datos compartida entre usuarios.
 
 La organización de contextos y sus historias está documentada en `src/context/README.md`.
+
+## Revisión del frontend de HU4
+
+La bandeja usa `AprobacionesContext` para las escrituras y `ModalSolicitud` para los diálogos. `data/Aprobaciones.js` reúne las consultas y operaciones de solicitudes utilizadas en la bandeja. Se agregaron filtros por equipo y rango de fechas, se corrigieron las rutas de retorno y la selección de navegación, y se utiliza la penalidad configurada del equipo en la constancia.
+
+Verificación: `npm run build`, `npx eslint src` y `node --test tests/hu2-integracion.test.mjs`. También se comprobó en navegador aislado el flujo aprobar → entregar → constancia → recarga, la vista de vencidos y el acceso denegado. La aplicación sigue usando datos del navegador, sin backend.
+
+Estas correcciones preparan el frontend de HU4; no equivalen a completar los servicios REST ni la base de datos de la entrega final. La disponibilidad por unidad y las situaciones de concurrencia necesitan pruebas específicas antes de esa integración.
