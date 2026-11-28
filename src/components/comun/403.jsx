@@ -1,3 +1,8 @@
+import { useAuth } from '../../context/cuentas/AuthContext'
+import HeaderEncargado from '../Header/Header-Encargado'
+import FooterEncargado from '../Footer/Footer-Encargado'
+import HeaderVisitante from '../Header/Header-Visitante'
+import FooterVisitante from '../Footer/Footer-Visitante'
 import './403.css'
 import { useNavigate } from 'react-router-dom'
 import HeaderEstudiante from '../Header/Header-Estudiante'
@@ -39,10 +44,10 @@ function Error403() {
   const contenido = CONTENIDO[rol] ?? CONTENIDO.visitante
 
   const Header =
-    rol === 'encargado' ? HeaderEncargado : HeaderEstudiante
+    rol === 'encargado' ? HeaderEncargado : rol === 'estudiante' ? HeaderEstudiante : HeaderVisitante
 
   const Footer =
-    rol === 'encargado' ? FooterEncargado : FooterEstudiante
+    rol === 'encargado' ? FooterEncargado : rol === 'estudiante' ? FooterEstudiante : FooterVisitante
 
   return (
     <>

@@ -35,7 +35,8 @@ export default function Operacion({ activo = 'inventario' }) {
     devoluciones: null, reservas: obtenerTodasLasReservas().length,
     espera: solicitudes.filter((s) => s.estado === 'Enviada').length,
     usuarios: obtenerCuentas().filter((c) => c.rol === 'estudiante').length }
-  const seleccionado = location.search.includes('vencidos=1') ? 'vencidos' : activo
+  const rutaActiva = grupos.flatMap(([, enlaces]) => enlaces).find(([, , ruta]) => ruta.split('?')[0] === location.pathname)
+  const seleccionado = location.search.includes('vencidos=1') ? 'vencidos' : rutaActiva?.[0] || activo
   return <nav className="ope-menu" aria-label="Panel del encargado">
     {grupos.map(([nombre, enlaces]) => <section key={nombre}>
       <p className="ope-menu__grupo">{nombre}</p>
