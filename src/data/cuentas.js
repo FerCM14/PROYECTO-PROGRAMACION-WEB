@@ -234,6 +234,14 @@ export function obtenerSesion() {
   }
 }
 
+// Almacén asignado al encargado con sesión (HU-1). Se lee de su registro para que
+// refleje los cambios hechos en "Mi cuenta"; sin dato, se usa el almacén principal.
+export function almacenDeSesion() {
+  const sesion = obtenerSesion()
+  if (sesion?.rol !== 'encargado') return 'Almacén H-102'
+  return obtenerEncargado(sesion.correo)?.almacen || sesion.almacen || 'Almacén H-102'
+}
+
 export function cerrarSesion() {
   eliminarDato('rol')
   eliminarDato(CLAVE_SESION)
