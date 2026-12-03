@@ -71,7 +71,19 @@ export default function AprobacionEntrega() {
     if (filtroCategoria !== 'todas' && producto?.categoria !== filtroCategoria) return false
     const q = busqueda.trim().toLowerCase()
     if (!q) return true
-    const texto = `${cuenta.nombres} ${cuenta.apellidos} ${cuenta.carrera} ${equipoDe(s)} ${motivoDe(s)} ${s.curso || s.cursoAsociado || ''} ${s.codigo} ${s.prestamo || ''} ${s.unidad || ''} ${producto?.codigo || ''} ${producto?.unidades.map((u) => u.codigo).join(' ') || ''}`
+    const texto = [
+      cuenta.nombres,
+      cuenta.apellidos,
+      cuenta.carrera,
+      equipoDe(s),
+      motivoDe(s),
+      s.curso || s.cursoAsociado || '',
+      s.codigo,
+      s.prestamo || '',
+      s.unidad || '',
+      producto?.codigo || '',
+      producto?.unidades.map((u) => u.codigo).join(' ') || ''
+    ].join(' ')
     return texto.toLowerCase().includes(q)
   })
 
@@ -200,16 +212,59 @@ export default function AprobacionEntrega() {
           <br />
           {error && <p role="alert" className="ae-alerta">{error}</p>}
           {aviso && <p role="status">{aviso}</p>}
-          <FiltrosSolicitudes filtroEquipo={filtroEquipo} setFiltroEquipo={setFiltroEquipo} fechaDesde={fechaDesde} setFechaDesde={setFechaDesde} fechaHasta={fechaHasta} setFechaHasta={setFechaHasta} filtroEstado={filtroEstado} setFiltroEstado={setFiltroEstado} filtroCategoria={filtroCategoria} setFiltroCategoria={setFiltroCategoria} busqueda={busqueda} setBusqueda={setBusqueda} setPagina={setPagina} productos={PRODUCTOS} categorias={CATEGORIAS} />
+          <FiltrosSolicitudes
+            filtroEquipo={filtroEquipo}
+            setFiltroEquipo={setFiltroEquipo}
+            fechaDesde={fechaDesde}
+            setFechaDesde={setFechaDesde}
+            fechaHasta={fechaHasta}
+            setFechaHasta={setFechaHasta}
+            filtroEstado={filtroEstado}
+            setFiltroEstado={setFiltroEstado}
+            filtroCategoria={filtroCategoria}
+            setFiltroCategoria={setFiltroCategoria}
+            busqueda={busqueda}
+            setBusqueda={setBusqueda}
+            setPagina={setPagina}
+            productos={PRODUCTOS}
+            categorias={CATEGORIAS}
+          />
 
-          <TablaSolicitudes pagVisibles={pagVisibles} visibles={visibles} paginaActual={paginaActual} totalPaginas={totalPaginas} setPagina={setPagina} alAprobar={alAprobar} alRechazar={alRechazar} irARegistrarEntrega={irARegistrarEntrega} setModal={setModal} />
+          <TablaSolicitudes
+            pagVisibles={pagVisibles}
+            visibles={visibles}
+            paginaActual={paginaActual}
+            totalPaginas={totalPaginas}
+            setPagina={setPagina}
+            alAprobar={alAprobar}
+            alRechazar={alRechazar}
+            irARegistrarEntrega={irARegistrarEntrega}
+            setModal={setModal}
+          />
         </main>
       </div>
 
       <FooterEncargado />
 
       {/* ---------- Modales ---------- */}
-      {modal && <ModalSolicitud modal={modal} cerrar={cerrar} unidadElegida={unidadElegida} setUnidadElegida={setUnidadElegida} confirmarAprobacion={confirmarAprobacion} alRechazar={alRechazar} error={error} errorDetalle={errorDetalle} confirmarPropuesta={confirmarPropuesta} motivoRechazo={motivoRechazo} setMotivoRechazo={setMotivoRechazo} detalleRechazo={detalleRechazo} setDetalleRechazo={setDetalleRechazo} confirmarRechazo={confirmarRechazo} />}
+      {modal && (
+        <ModalSolicitud
+          modal={modal}
+          cerrar={cerrar}
+          unidadElegida={unidadElegida}
+          setUnidadElegida={setUnidadElegida}
+          confirmarAprobacion={confirmarAprobacion}
+          alRechazar={alRechazar}
+          error={error}
+          errorDetalle={errorDetalle}
+          confirmarPropuesta={confirmarPropuesta}
+          motivoRechazo={motivoRechazo}
+          setMotivoRechazo={setMotivoRechazo}
+          detalleRechazo={detalleRechazo}
+          setDetalleRechazo={setDetalleRechazo}
+          confirmarRechazo={confirmarRechazo}
+        />
+      )}
     </div>
   )
 }

@@ -379,8 +379,7 @@ export function eliminarProducto(id) {
     }
 
     const prestamos = leerRegistro('prestamos') ?? []
-    const prestamosPorCuenta = leerRegistro('bdPrestamos') ?? {}
-    if (prestamos.some(haceReferencia) || Object.values(prestamosPorCuenta).flat().some(haceReferencia)) {
+    if (prestamos.some(haceReferencia)) {
       return { ok: false, motivo: 'El equipo figura en el historial de préstamos.' }
     }
 

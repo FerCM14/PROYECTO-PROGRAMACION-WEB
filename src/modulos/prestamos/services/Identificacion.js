@@ -51,6 +51,16 @@ export function obtenerPrestamos() {
   return leer()
 }
 
+// Préstamos que el estudiante ya recibió (entregados o devueltos).
+// Los "Pendiente de entrega" aún no cuentan: el equipo no salió del almacén.
+export function contarPrestamosDe(correo) {
+  const buscado = String(correo || '').trim().toLowerCase()
+  return leer().filter((p) =>
+    String(p.correo || '').trim().toLowerCase() === buscado &&
+    (p.estado === 'Entregado' || p.estado === 'Devuelto')
+  ).length
+}
+
 export function obtenerPrestamo(codigo) {
   return leer().find((p) => p.codigo === codigo) || null
 }

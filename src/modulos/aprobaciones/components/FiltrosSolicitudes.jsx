@@ -1,4 +1,14 @@
-export default function FiltrosSolicitudes({ filtroEquipo, setFiltroEquipo, fechaDesde, setFechaDesde, fechaHasta, setFechaHasta, filtroEstado, setFiltroEstado, filtroCategoria, setFiltroCategoria, busqueda, setBusqueda, setPagina, productos, categorias }) {
+export default function FiltrosSolicitudes({
+  filtroEquipo, setFiltroEquipo,
+  fechaDesde, setFechaDesde,
+  fechaHasta, setFechaHasta,
+  filtroEstado, setFiltroEstado,
+  filtroCategoria, setFiltroCategoria,
+  busqueda, setBusqueda,
+  setPagina,
+  productos,
+  categorias
+}) {
   return (
           <div className="ae-filtros">
             <label>Equipo:

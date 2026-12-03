@@ -1,7 +1,17 @@
 import { desdeDe, hastaDe, equipoDe, fmt, soles, MOTIVOS_RECHAZO } from '../services/Aprobaciones'
 
 
-export default function ModalSolicitud({ modal, cerrar, unidadElegida, setUnidadElegida, confirmarAprobacion, error, errorDetalle, confirmarPropuesta, motivoRechazo, setMotivoRechazo, detalleRechazo, setDetalleRechazo, confirmarRechazo }) {
+export default function ModalSolicitud({
+  modal,
+  cerrar,
+  unidadElegida, setUnidadElegida,
+  confirmarAprobacion,
+  error, errorDetalle,
+  confirmarPropuesta,
+  motivoRechazo, setMotivoRechazo,
+  detalleRechazo, setDetalleRechazo,
+  confirmarRechazo
+}) {
   return (
 <div className="ae-overlay" onClick={cerrar}>
           <div className="ae-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>

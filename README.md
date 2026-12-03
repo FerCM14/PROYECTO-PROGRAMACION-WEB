@@ -13,22 +13,20 @@ npm run dev
 
 ## Organización
 
-- `src/main.jsx`: rutas y proveedores de contexto.
-- `src/pages`: páginas de las rutas. Componen las vistas de `components`, siguiendo los ejemplos de clase.
-- `src/components`: vistas y estilos organizados por rol, además de encabezados, pies de página y navegación compartida.
-- `src/context/cuentas/AuthContext.jsx`: estado de sesión, inicio y cierre de sesión mediante `useAuth`.
-- `src/context/DatosContext.jsx`: actualización compartida de datos mediante `useActualizacion`.
-- `src/data`: datos iniciales y operaciones de persistencia y reglas de préstamos existentes.
-- `src/assets` y `public`: recursos gráficos.
+- `src/main.jsx`: proveedores de contexto globales y datos de demostración.
+- `src/App.jsx`: rutas públicas, de estudiante y de encargado.
+- `src/modulos/<contexto>/`: un módulo por flujo funcional (inicio, cuentas, catalogo, solicitudes, reservas, aprobaciones, prestamos, reportes), cada uno con `context/`, `hooks/`, `services/`, `pages/` y `components/` cuando corresponde.
+- `src/shared/`: lo que usan varios módulos (layout, rutas protegidas, páginas 403/404, `DatosContext`, servicios de almacenamiento y fechas).
+- `public/`: favicon e imágenes de equipos y categorías.
 - Los respaldos y temporales locales están excluidos del repositorio.
 
-Las páginas delegan la interfaz a componentes, y los proveedores envuelven el router como en las guías de React. Se conserva la persistencia en localStorage. El contexto de datos mantiene la detección de cambios de las operaciones existentes para conservar su sincronización; el almacenamiento no es un servidor ni una base de datos compartida entre usuarios.
+Se conserva la persistencia en localStorage. El contexto de datos mantiene la detección de cambios de las operaciones existentes para conservar su sincronización; el almacenamiento no es un servidor ni una base de datos compartida entre usuarios.
 
-La organización de contextos y sus historias está documentada en `src/context/README.md`.
+La organización de módulos, contextos y sus historias está documentada en `src/modulos/README.md`.
 
 ## Revisión del frontend de HU4
 
-La bandeja usa `AprobacionesContext` para las escrituras y `ModalSolicitud` para los diálogos. `data/Aprobaciones.js` reúne las consultas y operaciones de solicitudes utilizadas en la bandeja. Se agregaron filtros por equipo y rango de fechas, se corrigieron las rutas de retorno y la selección de navegación, y se utiliza la penalidad configurada del equipo en la constancia.
+La bandeja usa `AprobacionesContext` para las escrituras y `ModalSolicitud` para los diálogos. `src/modulos/aprobaciones/services/Aprobaciones.js` reúne las consultas y operaciones de solicitudes utilizadas en la bandeja. Se agregaron filtros por equipo y rango de fechas, se corrigieron las rutas de retorno y la selección de navegación, y se utiliza la penalidad configurada del equipo en la constancia.
 
 Verificación: `npm run build`, `npx eslint src` y `node --test tests/hu2-integracion.test.mjs`. También se comprobó en navegador aislado el flujo aprobar → entregar → constancia → recarga, la vista de vencidos y el acceso denegado. La aplicación sigue usando datos del navegador, sin backend.
 

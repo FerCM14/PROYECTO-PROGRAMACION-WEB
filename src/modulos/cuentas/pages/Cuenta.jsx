@@ -9,7 +9,7 @@ import {
   actualizarPerfil,
   cambiarContrasena
 } from '../services/cuentas'
-import { contarPrestamos } from '../../prestamos/services/prestamos'
+import { contarPrestamosDe } from '../../prestamos/services/Identificacion'
 import { contarRetrasos } from '../../prestamos/services/retrasos'
 import { obtenerDeudasPendientes, totalDeuda } from '../../prestamos/services/deudas'
 
@@ -142,7 +142,7 @@ function MiCuenta() {
   }
 
   // Resumen: se lee de las tres bases de datos de esta cuenta
-  const prestamos = contarPrestamos(cuenta.correo)
+  const prestamos = contarPrestamosDe(cuenta.correo)
   const retrasos = contarRetrasos(cuenta.correo)
   const pendientes = obtenerDeudasPendientes(cuenta.correo)
   const deuda = totalDeuda(cuenta.correo)
