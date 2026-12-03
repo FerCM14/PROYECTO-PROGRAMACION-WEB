@@ -1,123 +1,115 @@
-import { obtenerProducto, obtenerCategoria } from './data/Producto'
-import { imagenEquipo } from './data/imagenes'
-import { useActualizacion } from './context/DatosContext'
-import './App.css'
-import { useNavigate } from 'react-router-dom'
-import HeaderVisitante from './components/Header/Header-Visitante'
-import FooterVisitante from './components/Footer/Footer-Visitante'
-import { pasosPrestamo } from './data/datosVisitante'
+import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 
-function App() {
-  const navigate = useNavigate()
-  useActualizacion()
-  const equiposDestacados = [4, 5, 1, 9].map(obtenerProducto).filter(Boolean)
+import RutaProtegida from './shared/components/RutaProtegida.jsx'
+import Error403 from './shared/pages/403.jsx'
+import NotFound from './shared/pages/404.jsx'
 
-  return (
-    <>
-      <HeaderVisitante />
+// INICIO
+import Inicio from './modulos/inicio/pages/Inicio.jsx'
+import ReglasPrestamo from './modulos/inicio/pages/ReglasPrestamo.jsx'
 
-      <main>
-        <section className="Grande">
-          <div className="Grande-content">
-            <div className="Grande-text">
-              <h1>
-                Reserva el equipo del laboratorio antes de tu práctica
-              </h1>
+// CUENTAS
+import LoginPage from './modulos/cuentas/pages/LoginPage.jsx'
+import Register from './modulos/cuentas/pages/RegisterPage.jsx'
+import RecuperarContrasena from './modulos/cuentas/pages/Recuperar.jsx'
+import MiCuenta from './modulos/cuentas/pages/Cuenta.jsx'
+import CuentaEncargado from './modulos/cuentas/pages/CuentaEncargado.jsx'
+import RegistroEncargado from './modulos/cuentas/pages/RegistroEncargado.jsx'
+import GestionUsuarios from './modulos/cuentas/pages/GestionUsuarios.jsx'
 
-              <p>
-                Busca por equipo o categoría, revisa cuántas unidades hay
-                libres y solicita el préstamo con tus fechas. Recojo en el
-                Almacén H-102.
-              </p>
+// CATÁLOGO
+import Catalogo from './modulos/catalogo/pages/Catalogo.jsx'
+import DetallesEquipo from './modulos/catalogo/pages/DetallesEquipo.jsx'
+import FichaPublica from './modulos/catalogo/pages/FichaPublica.jsx'
+import Inventario from './modulos/catalogo/pages/Inventario.jsx'
+import EditarEquipo from './modulos/catalogo/pages/EditarEquipo.jsx'
+import CondicionPrestamo from './modulos/catalogo/pages/CondicionPrestamo.jsx'
 
-              <div className="search-box">
-                <input
-                  type="text"
-                  placeholder="Busca un equipo: «osciloscopio» o «robótica»"
-                />
+// SOLICITUDES
+import FormularioSolicitud from './modulos/solicitudes/pages/FormularioSolicitud.jsx'
+import Solicitudes from './modulos/solicitudes/pages/Solicitudes.jsx'
+import ListaEspera from './modulos/solicitudes/pages/ListaEspera.jsx'
 
-                <button onClick={() => navigate('/catalogo')}>
-                  Buscar
-                </button>
-              </div>
-            </div>
+// RESERVAS
+import ReservaAnticipada from './modulos/reservas/pages/ReservaAnticipada.jsx'
+import Reservas from './modulos/reservas/pages/Reservas.jsx'
+import Calendario from './modulos/reservas/pages/Calendario.jsx'
+import ReservasEncargado from './modulos/reservas/pages/ReservasEncargado.jsx'
 
-            <div className="Grande-image">
-              <img src="/imagenes/almacen.svg" alt="Ilustración del almacén de equipos" />
-            </div>
-          </div>
-        </section>
+// APROBACIONES
+import { AprobacionesProvider } from './modulos/aprobaciones/context/AprobacionesContext.jsx'
+import AprobacionEntrega from './modulos/aprobaciones/pages/AprobacionEntrega.jsx'
 
-        <section className="Equipos_des">
-          <h2>Equipos destacados</h2>
+// PRÉSTAMOS
+import RegistroEntrega from './modulos/prestamos/pages/RegistroEntrega.jsx'
+import PrestamosVigentes from './modulos/prestamos/pages/PrestamosVigentes.jsx'
+import Devoluciones from './modulos/prestamos/pages/Devoluciones.jsx'
+import Historial from './modulos/prestamos/pages/Historial.jsx'
 
-          <button
-            className="ver-catalogo"
-            onClick={() => navigate('/catalogo')}
-          >
-            Ver todo el catálogo →
-          </button>
+// REPORTES
+import Metricas from './modulos/reportes/pages/Metricas.jsx'
+import Ranking from './modulos/reportes/pages/Ranking.jsx'
 
-          {equiposDestacados.map((equipo) => (
-            <article
-              className="Equipos"
-              key={equipo.id}
-              onClick={() => navigate(`/equipo/${equipo.id}`)}
-            >
-              <div className="Equipos-img-placeholder">
-                {imagenEquipo(equipo) && (
-                  <img
-                    src={imagenEquipo(equipo)}
-                    alt={equipo.nombre}
-                  />
-                )}
-              </div>
+const router = createBrowserRouter([
+  // GLOBAL
+  { path: '/', element: <Inicio /> },
+  { path: '/reglas-prestamo', element: <ReglasPrestamo /> },
 
-              <div className="Equipos-info">
-                <h3>{equipo.nombre}</h3>
+  // VISITANTE (públicas)
+  { path: '/inicio', element: <FichaPublica /> },
+  { path: '/equipo/:id', element: <FichaPublica /> },
+  { path: '/login', element: <LoginPage /> },
+  { path: '/recuperar', element: <RecuperarContrasena /> },
+  { path: '/register', element: <Register /> },
+  { path: 'visitante/cata/:id', element: <FichaPublica /> },
+  { path: '/registroencargado', element: <RegistroEncargado /> },
 
-                <p className="sub">
-                  {equipo.marca} · {obtenerCategoria(equipo.categoria)?.nombre}
-                </p>
+  // CATÁLOGO (públicas: el visitante lo ve en modo lectura)
+  { path: '/catalogo', element: <Catalogo /> },
+  { path: '/catalogo/:id', element: <DetallesEquipo /> },
 
-                <p className={`status ${equipo.unidades.some((u) => u.estado === 'Disponible') ? 'green' : 'orange'}`}>
-                  {equipo.unidades.filter((u) => u.estado === 'Disponible').length} / {equipo.unidades.length} libres
-                </p>
-              </div>
-            </article>
-          ))}
-        </section>
+  // ESTUDIANTE (protegidas)
+  {
+    element: <RutaProtegida roles={['estudiante']} />,
+    children: [
+      { path: '/cuenta', element: <MiCuenta /> },
+      { path: '/catalogo/:id/solicitar', element: <FormularioSolicitud /> },
+      { path: '/reserva-anticipada', element: <ReservaAnticipada /> },
+      { path: '/estudiante/mis-reservas', element: <Reservas /> },
+      { path: '/estudiante/mis-solicitudes', element: <Solicitudes /> },
+      { path: '/estudiante/calendario', element: <Calendario /> },
+    ],
+  },
 
-        <section className="Pasos">
-          {pasosPrestamo.map((item) => (
-            <article
-              className="Instrucciones"
-              key={item.paso}
-            >
-              <span className="step-num">
-                {item.paso}
-              </span>
+  // ENCARGADO (protegidas)
+  {
+    element: <RutaProtegida roles={['encargado']} />,
+    children: [
+      {
+        path: '/encargado/aprobacion-entrega',
+        element: <AprobacionesProvider><AprobacionEntrega /></AprobacionesProvider>,
+      },
+      { path: '/encargado/condicion-prestamo', element: <CondicionPrestamo /> },
+      { path: '/encargado/devoluciones', element: <Devoluciones /> },
+      { path: '/encargado/editar-equipo', element: <EditarEquipo /> },
+      { path: '/encargado/usuarios', element: <GestionUsuarios /> },
+      { path: '/encargado/historial', element: <Historial /> },
+      { path: '/encargado/inventario', element: <Inventario /> },
+      { path: '/encargado/lista-espera', element: <ListaEspera /> },
+      { path: '/encargado/metricas', element: <Metricas /> },
+      { path: '/encargado/prestamos-vigentes', element: <PrestamosVigentes /> },
+      { path: '/encargado/reservas', element: <ReservasEncargado /> },
+      { path: '/encargado/ranking', element: <Ranking /> },
+      { path: '/encargado/registro-entrega', element: <RegistroEntrega /> },
+      { path: '/encargado/cuenta', element: <CuentaEncargado /> },
+    ],
+  },
 
-              <div className="step-content">
-                <h6>{item.titulo}</h6>
-                <p>{item.descripcion}</p>
-              </div>
-            </article>
-          ))}
-        </section>
-      <br />
-      <br />
-      <br />
-      <br />
-      <br />
-      <br />
-      <br />
-      <br />
-      </main>
+  // COMÚN
+  { path: '/403', element: <Error403 /> },
+  { path: '*', element: <NotFound /> },
+])
 
-      <FooterVisitante />
-    </>
-  )
+export default function App() {
+  return <RouterProvider router={router} />
 }
-
-export default App

@@ -4,7 +4,7 @@ import { test, beforeEach } from 'node:test'
 
 registerHooks({
   resolve(specifier, context, next) {
-    const ruta = specifier.startsWith('./') && !/\.[a-z]+$/i.test(specifier) ? specifier + '.js' : specifier
+    const ruta = /^\.\.?\//.test(specifier) && !/\.[a-z]+$/i.test(specifier) ? specifier + '.js' : specifier
     return next(ruta, context)
   }
 })
@@ -19,11 +19,11 @@ Object.defineProperty(globalThis, 'localStorage', { value: {
   },
   removeItem: (clave) => registros.delete(clave)
 } })
-const productos = await import('../src/data/Producto.js')
-const prestamos = await import('../src/data/Identificacion.js')
-const aprobaciones = await import('../src/data/Aprobaciones.js')
-const { constanciaDeSolicitud } = await import('../src/data/Constancias.js')
-const { hoyISO, sumarDias } = await import('../src/data/fechas.js')
+const productos = await import('../src/modulos/catalogo/services/Producto.js')
+const prestamos = await import('../src/modulos/prestamos/services/Identificacion.js')
+const aprobaciones = await import('../src/modulos/aprobaciones/services/Aprobaciones.js')
+const { constanciaDeSolicitud } = await import('../src/modulos/prestamos/services/Constancias.js')
+const { hoyISO, sumarDias } = await import('../src/shared/services/fechas.js')
 const hoy = hoyISO()
 const leer = (clave) => JSON.parse(localStorage.getItem(clave) || '[]')
 const guardar = (clave, valor) => localStorage.setItem(clave, JSON.stringify(valor))
@@ -228,7 +228,7 @@ test('constancia real persiste tras recarga, cambios de catálogo y devolución;
   assert.ok(productos.guardarCondicionesProducto(e.id, { dias: 5, admiteRenovacion: true, requiereAutorizacion: false, penalizacion: 99 }).ok)
   assert.ok(prestamos.renovarPrestamo(p.codigo, sumarDias(hoy, 3)).ok)
   assert.ok(prestamos.registrarDevolucion(p.codigo, { fechaRetorno: hoy, penalidad: 0 }).ok)
-  const recarga = await import('../src/data/Constancias.js?recarga-hu4')
+  const recarga = await import('../src/modulos/prestamos/services/Constancias.js?recarga-hu4')
   assert.deepEqual(recarga.constanciaDeSolicitud(leer('solicitudes')[0], correo), emitida)
 })
 
@@ -273,7 +273,7 @@ test('PDF generado contiene el código y las observaciones de la constancia real
   const e = escenario()
   const p = aprobar(e)
   assert.ok(entrega(p.codigo).ok)
-  const { construirPdf } = await import('../src/data/generarPdf.js')
+  const { construirPdf } = await import('../src/shared/services/generarPdf.js')
   const datos = constanciaDeSolicitud(leer('solicitudes')[0], correo)
   const contenido = new TextDecoder('latin1').decode(construirPdf(datos))
   assert.match(contenido, /%PDF-1.4/)

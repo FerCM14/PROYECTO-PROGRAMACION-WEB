@@ -7,7 +7,7 @@ import { transformSync } from 'rolldown/utils'
 // Los imports del frontend sin extensión los resuelve Vite durante la compilación.
 registerHooks({
   resolve(specifier, context, next) {
-    const ruta = specifier.startsWith('./') && !/\.[a-z]+$/i.test(specifier) ? specifier + '.js' : specifier
+    const ruta = /^\.\.?\//.test(specifier) && !/\.[a-z]+$/i.test(specifier) ? specifier + '.js' : specifier
     return next(ruta, context)
   }
 })
@@ -20,13 +20,13 @@ Object.defineProperty(globalThis, 'localStorage', {
   }
 })
 
-const productos = await import('../src/data/Producto.js')
-const prestamos = await import('../src/data/Identificacion.js')
-const { disponibilidadEquipo, prestamosComprometidos, hayCupoEquipo } = await import('../src/data/CupoEquipo.js')
-const { calcularEstados } = await import('../src/data/Reservas.js')
-const { consultarReservasUnidad, cambiarEstadoUnidadManual } = await import('../src/data/EstadoUnidad.js')
-const { consultarCupoSolicitud, proximoRangoConCupo } = await import('../src/data/Disponibilidad.js')
-const { hoyISO, sumarDias } = await import('../src/data/fechas.js')
+const productos = await import('../src/modulos/catalogo/services/Producto.js')
+const prestamos = await import('../src/modulos/prestamos/services/Identificacion.js')
+const { disponibilidadEquipo, prestamosComprometidos, hayCupoEquipo } = await import('../src/modulos/catalogo/services/CupoEquipo.js')
+const { calcularEstados } = await import('../src/modulos/reservas/services/Reservas.js')
+const { consultarReservasUnidad, cambiarEstadoUnidadManual } = await import('../src/modulos/catalogo/services/EstadoUnidad.js')
+const { consultarCupoSolicitud, proximoRangoConCupo } = await import('../src/modulos/catalogo/services/Disponibilidad.js')
+const { hoyISO, sumarDias } = await import('../src/shared/services/fechas.js')
 const guardar = (clave, valor) => localStorage.setItem(clave, JSON.stringify(valor))
 const hoy = hoyISO()
 let serie = 0
@@ -106,7 +106,7 @@ test('penalidades cero y personalizadas, renovación y lectura tras recarga', as
   assert.equal(prestamos.renovarPrestamo('REN-SI', 'inválida').ok, false)
   assert.match(prestamos.errorRenovacionPrestamo(vigente, sumarDias(hoy, 4), sumarDias(hoy, 3)), /venció/)
   assert.deepEqual(prestamos.obtenerPrestamo('HIST'), historico)
-  const recarga = await import('../src/data/Producto.js?recarga')
+  const recarga = await import('../src/modulos/catalogo/services/Producto.js?recarga')
   assert.equal(recarga.obtenerProducto(si.id).penalizacion, 12.5)
   assert.equal(recarga.obtenerProducto(no.id).penalizacion, 0)
   assert.equal(recarga.obtenerProducto(si.id).autorizacion, true)
@@ -114,7 +114,7 @@ test('penalidades cero y personalizadas, renovación y lectura tras recarga', as
 })
 
 test('retorno después del login restringido a fichas internas vigentes', () => {
-  const source = readFileSync(new URL('../src/components/visitante/LoginPage.jsx', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../src/modulos/cuentas/pages/LoginPage.jsx', import.meta.url), 'utf8')
   const { code } = transformSync('LoginPage.jsx', source, { jsx: { runtime: 'classic' } })
   const cuerpo = code.replace(/^import .*$/gm, '').replace(/^export default .*$/gm, '')
   const destino = new Function('obtenerProducto', cuerpo + '\nreturn destinoTrasLogin')(productos.obtenerProducto)
