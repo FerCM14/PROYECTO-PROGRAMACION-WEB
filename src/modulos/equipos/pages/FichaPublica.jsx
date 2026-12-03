@@ -1,5 +1,5 @@
 import { useActualizacion } from '../../../shared/hooks/useActualizacion'
-import { imagenEquipo } from '../../../shared/utils/imagenes'
+import { imagenEquipo, esUrlImagenValida } from '../../../shared/utils/imagenes'
 import { formatearFecha, hoyISO } from '../../../shared/utils/fechas'
 import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
@@ -7,6 +7,7 @@ import HeaderVisitante from '../../../layout/Header/Header-Visitante'
 import FooterVisitante from '../../../layout/Footer/Footer-Visitante'
 import './FichaPublica.css'
 import { useEquipo } from '../hooks/useEquipo'
+import { useProductoDetalle } from '../hooks/useProductoDetalle'
 import { useUsuario } from '../../usuarios/hooks/useUsuario'
 
 const ESTADOS = {
@@ -21,10 +22,26 @@ function presentarEstado(estado) {
 }
 
 export default function FichaPublica() {
-  const { obtenerProducto, obtenerCategoria, RECOJO } = useEquipo()
+  const { obtenerCategoria, RECOJO } = useEquipo()
   const { id } = useParams()
   useActualizacion()
-  const producto = /^[0-9]+$/.test(id ?? '') && Number.isSafeInteger(Number(id)) ? obtenerProducto(id) : null
+  // GET /productos/:id (público): datos y unidades del equipo
+  const { producto, cargando, error } = useProductoDetalle(id)
+
+  if (!producto && cargando) {
+    return (
+      <div className="fp-pagina">
+        <HeaderVisitante />
+        <main className="fp-main">
+          <section className="fp-no-encontrado" role="status">
+            <h1>Cargando equipo...</h1>
+            <p>Consultando el catálogo.</p>
+          </section>
+        </main>
+        <FooterVisitante />
+      </div>
+    )
+  }
 
   if (!producto) {
     return (
@@ -32,8 +49,8 @@ export default function FichaPublica() {
         <HeaderVisitante />
         <main className="fp-main">
           <section className="fp-no-encontrado">
-            <h1>{id ? 'No encontramos este equipo' : 'Consulta los equipos del catálogo'}</h1>
-            <p>{id ? 'El enlace puede ser incorrecto o el equipo puede haber sido retirado.' : 'Selecciona un equipo para consultar su ficha pública.'}</p>
+            <h1>{error ? 'No se pudo cargar el equipo' : id ? 'No encontramos este equipo' : 'Consulta los equipos del catálogo'}</h1>
+            <p>{error || (id ? 'El enlace puede ser incorrecto o el equipo puede haber sido retirado.' : 'Selecciona un equipo para consultar su ficha pública.')}</p>
             <Link to="/catalogo" className="fp-btn fp-btn-primario">Volver al catálogo</Link>
           </section>
         </main>
@@ -64,14 +81,14 @@ function DetallePublico({ producto, categoria, recojo }) {
   const alternativa = imagenEquipo({ ...producto, fotos: [] })
   const respaldo = imagenEquipo({ ...producto, fotos: [], imagen: '' })
   const fotosGuardadas = Array.isArray(producto.fotos)
-    ? producto.fotos.filter((foto) => typeof foto === 'string' && foto.trim()).slice(0, 4)
+    ? producto.fotos.filter(esUrlImagenValida).slice(0, 4)
     : []
   const fotos = fotosGuardadas.length ? fotosGuardadas : [alternativa]
   const indiceFoto = fotoActiva < fotos.length ? fotoActiva : 0
   const penalidad = producto.penalizacion
 
   const { activas, libres } = disponibilidadEquipo(producto, hoy)
-  const unidades = activas.sort(
+  const unidades = [...activas].sort(
     (a, b) =>
       presentarEstado(a.estado).orden - presentarEstado(b.estado).orden ||
       a.codigo.localeCompare(b.codigo)

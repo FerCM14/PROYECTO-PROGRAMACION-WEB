@@ -1,4 +1,4 @@
-import { imagenEquipo } from '../../../shared/utils/imagenes'
+import { imagenEquipo, esUrlImagenValida, usarRespaldoImagen } from '../../../shared/utils/imagenes'
 import './DetallesEquipo.css'
 import { useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
@@ -7,6 +7,7 @@ import FooterEstudiante from '../../../layout/Footer/Footer-Estudiante'
 import Error403 from '../../../layout/pages/403'
 import { formatearFecha } from '../../../shared/utils/fechas'
 import { useEquipo } from '../hooks/useEquipo'
+import { useProductoDetalle } from '../hooks/useProductoDetalle'
 import { useUsuario } from '../../usuarios/hooks/useUsuario'
 import { usePrestamo } from '../../prestamos/hooks/usePrestamo'
 
@@ -23,13 +24,13 @@ function fechaDeHoy() {
 
 /* ---------- Estados implementados como funciones ---------- */
 
-// Estado: equipo que no existe
-function EstadoNoEncontrado() {
+// Estado: equipo que no existe (o el API no respondió)
+function EstadoNoEncontrado({ cargando = false, error = '' }) {
   return (
     <main className="detalle-main">
-      <div className="detalle-vacio">
-        <strong>No encontramos este equipo</strong>
-        <p>Puede que el enlace sea incorrecto o que el equipo ya no esté en el catálogo.</p>
+      <div className="detalle-vacio" role={error ? 'alert' : 'status'}>
+        <strong>{cargando ? 'Cargando equipo...' : error ? 'No se pudo cargar el equipo' : 'No encontramos este equipo'}</strong>
+        <p>{cargando ? 'Consultando el catálogo.' : error || 'Puede que el enlace sea incorrecto o que el equipo ya no esté en el catálogo.'}</p>
         <Link to="/catalogo" className="detalle-btn-secundario detalle-btn-enlace">
           Volver al catálogo
         </Link>
@@ -90,6 +91,7 @@ function DetalleEstudiante({ id }) {
   const { obtenerDeudasPendientes, totalDeuda } = usePrestamo()
   const navigate = useNavigate()
   const [miniatura, setMiniatura] = useState(0)
+  const detalle = useProductoDetalle(id) // GET /productos/:id con sus unidades
 
   // Acceso: solo estudiantes con sesión iniciada
   const sesion = obtenerSesion()
@@ -103,7 +105,7 @@ function DetalleEstudiante({ id }) {
     return <Error403 />
   }
 
-  const producto = obtenerProducto(id)
+  const producto = detalle.producto || obtenerProducto(id)
   const categoria = producto ? obtenerCategoria(producto.categoria) : null
 
   // Deudas de la cuenta (bdDeudas)
@@ -115,7 +117,7 @@ function DetalleEstudiante({ id }) {
     return (
       <>
         <HeaderEstudiante />
-        <EstadoNoEncontrado />
+        <EstadoNoEncontrado cargando={detalle.cargando} error={detalle.error} />
         <FooterEstudiante />
       </>
     )
@@ -123,7 +125,7 @@ function DetalleEstudiante({ id }) {
 
   const { activas, libres } = disponibilidadEquipo(producto)
   const sinLibres = libres === 0
-  const fotos = (producto.fotos || []).filter(Boolean).slice(0, 4)
+  const fotos = (producto.fotos || []).filter(esUrlImagenValida).slice(0, 4)
   const galeria = fotos.length ? fotos : [imagenEquipo(producto)]
 
   const condiciones = [
@@ -157,7 +159,7 @@ function DetalleEstudiante({ id }) {
           {/* ----- Galería ----- */}
           <div className="detalle-galeria">
             <div className="detalle-foto-principal">
-              <img src={galeria[miniatura] || galeria[0]} alt={producto.nombre} />
+              <img src={galeria[miniatura] || galeria[0]} alt={producto.nombre} onError={(e) => usarRespaldoImagen(e, producto.categoria)} />
             </div>
 
             <div className="detalle-miniaturas">
@@ -169,7 +171,7 @@ function DetalleEstudiante({ id }) {
                   onClick={() => setMiniatura(i)}
                   aria-label={`Ver foto ${i + 1}`}
                   aria-pressed={i === miniatura}
-                ><img src={foto} alt="" /></button>
+                ><img src={foto} alt="" onError={(e) => usarRespaldoImagen(e, producto.categoria)} /></button>
               ))}
             </div>
           </div>

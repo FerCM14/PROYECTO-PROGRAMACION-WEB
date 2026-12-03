@@ -375,3 +375,17 @@
 @media print {
   .solicitudes-modal-constancia { max-height: none; overflow: visible; }
 }
+
+/* HU-3: paginación de "Mis solicitudes" (GET /prestamos?page=) */
+.solicitudes-paginacion {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 12px 16px;
+  font-size: 0.85rem;
+}
+
+.solicitudes-paginacion span {
+  margin-right: auto;
+}

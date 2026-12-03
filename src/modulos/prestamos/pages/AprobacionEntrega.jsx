@@ -19,8 +19,9 @@ const POR_PAGINA = 7
 
 export default function AprobacionEntrega() {
   const { almacenDeSesion, obtenerCuenta } = useUsuario()
-  const { desdeDe, hastaDe, equipoDe, motivoDe, soles, buscarProducto, unidadesLibres, proponerFechas, deudaEstudiante, MOTIVOS_RECHAZO, obtenerPrestamoDeSolicitud, obtenerTodasLasSolicitudes, aprobar, rechazar, reprogramar } = usePrestamo()
-  const { PRODUCTOS, CATEGORIAS } = useEquipo()
+  const { desdeDe, hastaDe, equipoDe, motivoDe, soles, buscarProducto, unidadesLibres, proponerFechas, deudaEstudiante, MOTIVOS_RECHAZO, obtenerTodasLasSolicitudes, estadoPrestamos, recargarPrestamos, aprobar, rechazar, reprogramar } = usePrestamo()
+  const { PRODUCTOS, CATEGORIAS, proximaDevolucionEquipo } = useEquipo()
+  const carga = estadoPrestamos()
   const almacen = almacenDeSesion()
   const navigate = useNavigate()
   const solicitudes = obtenerTodasLasSolicitudes()
@@ -39,17 +40,17 @@ export default function AprobacionEntrega() {
   const [unidadElegida, setUnidadElegida] = useState('')
   const [motivoRechazo, setMotivoRechazo] = useState(MOTIVOS_RECHAZO[0])
   const [detalleRechazo, setDetalleRechazo] = useState('')
+  const [autorizacion, setAutorizacion] = useState(false)
+  const [enviando, setEnviando] = useState(false)
 
 
-  // Solo solicitudes de usuarios registrados (existen en Cuentas)
-  const filas = solicitudes
-        .map((s) => {
-          const cuenta = obtenerCuenta(s.correo || '')
-          if (!cuenta) return null
-          return { s, cuenta, producto: buscarProducto(s), deuda: deudaEstudiante(cuenta), prestamo: obtenerPrestamoDeSolicitud(s.codigo) }
-        })
-        .filter(Boolean)
-        .sort((a, b) => String(b.s.creada || b.s.fecha).localeCompare(String(a.s.creada || a.s.fecha)))
+  // Solicitudes de GET /prestamos/bandeja: el solicitante (nombre, estado y deuda) llega embebido.
+  // Carrera y ciclo se completan con la cuenta si ya está cargada (Gestión de usuarios).
+  const filas = solicitudes.map((s) => {
+    const registrada = obtenerCuenta(s.correo || '')
+    const cuenta = { ...(s.solicitante || { nombres: s.correo, apellidos: '', correo: s.correo }), carrera: registrada?.carrera || '', ciclo: registrada?.ciclo || '' }
+    return { s, cuenta, producto: buscarProducto(s), deuda: deudaEstudiante(cuenta) }
+  })
 
   // Aviso rojo: suma de la deuda de los solicitantes con deuda
   const deudores = useMemo(() => {
@@ -94,20 +95,24 @@ export default function AprobacionEntrega() {
 
   const cerrar = () => setModal(null)
 
-  const alAprobar = (fila) => {
+  // GET /prestamos/:id/unidades-disponibles: unidades libres en todo el rango de la solicitud.
+  const alAprobar = async (fila) => {
     setError('')
     setAviso('')
+    setEnviando(true)
     try {
+      const r = await unidadesLibres(fila.s.id)
+      if (!r.ok) { setError(r.motivo); return }
       const actual = buscarProducto(fila.s)
-      const cuenta = obtenerCuenta(fila.s.correo)
-      const deuda = deudaEstudiante(cuenta)
-      const libres = unidadesLibres(actual, desdeDe(fila.s), hastaDe(fila.s), solicitudes, fila.s.codigo)
-      const tipo = deuda || libres.length === 0 ? 'bloqueo' : 'aprobar'
-      const propuesta = tipo === 'bloqueo' ? proponerFechas(fila.s) : null
-      setUnidadElegida(libres[0]?.codigo || '')
-      setModal({ tipo, fila: { ...fila, producto: actual, deuda }, libres, propuesta })
-    } catch (fallo) {
-      setError(fallo.message)
+      const tipo = fila.deuda || r.unidades.length === 0 ? 'bloqueo' : 'aprobar'
+      const propuesta = tipo === 'bloqueo' && !fila.deuda ? proponerFechas(fila.s) : null
+      setUnidadElegida(r.unidades[0]?.id ?? '')
+      setAutorizacion(false)
+      setModal({ tipo, fila: { ...fila, producto: actual }, libres: r.unidades, propuesta, proximaDevolucion: proximaDevolucionEquipo(actual) })
+    } catch {
+      setError('No se pudo consultar las unidades disponibles. Revisa tu conexión e inténtalo de nuevo.')
+    } finally {
+      setEnviando(false)
     }
   }
 
@@ -119,14 +124,30 @@ export default function AprobacionEntrega() {
     setModal({ tipo: 'rechazar', fila })
   }
 
+  // Ejecuta una escritura del API; los errores de red o del servidor se muestran sin cerrar el modal.
+  const ejecutar = async (operacion, alTerminar) => {
+    setEnviando(true)
+    try {
+      const resultado = await operacion()
+      if (!resultado.ok) { setError(resultado.motivo); return }
+      cerrar()
+      setError('')
+      alTerminar(resultado)
+    } catch {
+      setError('No se pudo completar la operación. Revisa tu conexión e inténtalo de nuevo.')
+    } finally {
+      setEnviando(false)
+    }
+  }
+
   const confirmarAprobacion = () => {
     if (!unidadElegida) { setError('Selecciona una unidad para aprobar.'); return }
-    const resultado = aprobar(modal.fila.s.codigo, unidadElegida)
-    if (!resultado.ok) { setError(resultado.motivo); return }
-    cerrar()
-    setError('')
-    setAviso('Solicitud aprobada. Ya puedes registrar la entrega.')
-    setFiltroEstado('Aprobada')
+    if (modal.fila.producto?.autorizacion && !autorizacion) { setError('Confirma que verificaste la autorización del docente.'); return }
+    const opciones = modal.fila.producto?.autorizacion ? { autorizacionVerificada: true } : {}
+    ejecutar(() => aprobar(modal.fila.s.id, unidadElegida, opciones), (r) => {
+      setAviso(`Solicitud aprobada (${r.prestamo.prestamo || r.prestamo.codigo}, unidad ${r.prestamo.unidad}). Ya puedes registrar la entrega.`)
+      setFiltroEstado('Aprobada')
+    })
   }
 
   const confirmarRechazo = () => {
@@ -134,20 +155,16 @@ export default function AprobacionEntrega() {
       setErrorDetalle('Describe el motivo del rechazo.')
       return
     }
-    const resultado = rechazar(modal.fila.s.codigo, motivoRechazo, detalleRechazo)
-    if (!resultado.ok) { setError(resultado.motivo); return }
-    cerrar()
-    setError('')
-    setAviso('Solicitud rechazada. El estudiante puede consultar el motivo.')
-    setFiltroEstado('Rechazada')
+    ejecutar(() => rechazar(modal.fila.s.id, motivoRechazo, detalleRechazo), () => {
+      setAviso('Solicitud rechazada. El estudiante puede consultar el motivo.')
+      setFiltroEstado('Rechazada')
+    })
   }
 
   const confirmarPropuesta = () => {
-    const resultado = reprogramar(modal.fila.s.codigo, modal.propuesta)
-    if (!resultado.ok) { setError(resultado.motivo); return }
-    cerrar()
-    setError('')
-    setAviso('Nuevas fechas guardadas. El estudiante puede consultarlas en Mis solicitudes. La solicitud sigue pendiente de aprobación.')
+    ejecutar(() => reprogramar(modal.fila.s.id, modal.propuesta), () => {
+      setAviso('Nuevas fechas guardadas. El estudiante puede consultarlas en Mis solicitudes. La solicitud sigue pendiente de aprobación.')
+    })
   }
 
   const buscarEnCabecera = (texto) => {
@@ -160,7 +177,7 @@ export default function AprobacionEntrega() {
     setPagina(1)
   }
 
-  const irARegistrarEntrega = (fila) => navigate(`/encargado/registro-entrega?codigo=${encodeURIComponent((fila.s.prestamo || fila.prestamo?.codigo || ''))}`)
+  const irARegistrarEntrega = (fila) => navigate(`/encargado/registro-entrega?prestamo=${fila.s.id}`)
 
   /* ----- Render ----- */
 
@@ -209,7 +226,14 @@ export default function AprobacionEntrega() {
             </div>
           )}
           <br />
-          {error && <p role="alert" className="ae-alerta">{error}</p>}
+          {carga.cargando && !carga.cargado && <p role="status">Cargando solicitudes…</p>}
+          {carga.error && (
+            <p role="alert" className="ae-alerta">
+              {carga.error}{' '}
+              <button type="button" className="ae-link" onClick={() => recargarPrestamos().catch(() => {})}>Reintentar</button>
+            </p>
+          )}
+          {error && !modal && <p role="alert" className="ae-alerta">{error}</p>}
           {aviso && <p role="status">{aviso}</p>}
           <FiltrosSolicitudes
             filtroEquipo={filtroEquipo}
@@ -262,6 +286,9 @@ export default function AprobacionEntrega() {
           detalleRechazo={detalleRechazo}
           setDetalleRechazo={setDetalleRechazo}
           confirmarRechazo={confirmarRechazo}
+          autorizacion={autorizacion}
+          setAutorizacion={setAutorizacion}
+          enviando={enviando}
         />
       )}
     </div>

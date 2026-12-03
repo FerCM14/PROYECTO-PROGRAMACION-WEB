@@ -28,7 +28,7 @@ export default function TablaSolicitudes({ pagVisibles, visibles, paginaActual, 
                 {pagVisibles.map((fila) => {
                   const { s, cuenta, deuda } = fila
                   return (
-                    <tr key={s.codigo} className={deuda ? 'con-deuda' : ''}>
+                    <tr key={s.id} className={deuda ? 'con-deuda' : ''}>
                       <td>
                         <div className="ae-nombre">
                           {cuenta.nombres} {cuenta.apellidos}
@@ -69,7 +69,7 @@ export default function TablaSolicitudes({ pagVisibles, visibles, paginaActual, 
                             >
                               Registrar entrega
                             </button>
-                            {s.prestamo && <div className="ae-meta ae-mono">{s.prestamo}</div>}
+                            {s.prestamo && <div className="ae-meta ae-mono">{s.prestamo} · {s.unidad}</div>}
                           </>
                         )}
                         {s.estado === 'Rechazada' && (
@@ -79,7 +79,7 @@ export default function TablaSolicitudes({ pagVisibles, visibles, paginaActual, 
                         )}
                         {['Entregada', 'Devuelta'].includes(s.estado) && <>
                           <button type="button" className="ae-link" onClick={() => irARegistrarEntrega(fila)}>Ver constancia</button>
-                          <div className="ae-meta ae-mono">{s.prestamo || fila.prestamo?.codigo || s.unidad}</div>
+                          <div className="ae-meta ae-mono">{s.prestamo || s.unidad}</div>
                         </>}
                       </td>
                     </tr>

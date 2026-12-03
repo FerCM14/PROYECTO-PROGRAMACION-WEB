@@ -1,13 +1,12 @@
 import './Calendario.css'
 import { useState, useEffect } from 'react'
-import { Navigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import HeaderEstudiante from '../../../layout/Header/Header-Estudiante'
 import FooterEstudiante from '../../../layout/Footer/Footer-Estudiante'
 import Error403 from '../../../layout/pages/403'
 import { useReservas } from '../hooks/useReservas'
 import { useUsuario } from '../../usuarios/hooks/useUsuario'
 import { useEquipo } from '../../equipos/hooks/useEquipo'
-import { usePrestamo } from '../../prestamos/hooks/usePrestamo'
 
 const MESES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -140,7 +139,7 @@ function Calendario() {
   const { obtenerTodasLasReservas, registrarReserva } = useReservas()
   const { obtenerSesion, obtenerCuenta } = useUsuario()
   const { PRODUCTOS, obtenerProducto } = useEquipo()
-  const { solicitar: registrarSolicitud } = usePrestamo()
+  const navigate = useNavigate()
   const [params] = useSearchParams()
 
   const sesion = obtenerSesion()
@@ -332,29 +331,12 @@ function Calendario() {
     limpiarSeleccion()
   }
 
-  /* Préstamo directo (no pasa por el modal) */
+  /* Préstamo directo: abre el formulario de solicitud (HU-3) con las fechas elegidas.
+     El API exige curso y motivo, así que la solicitud se completa y envía desde ahí (POST /prestamos). */
   const confirmarPrestamo = () => {
     if (!rango || !puedeConfirmar) return
-
-    try {
-      const unidadLibre = producto.unidades.find((u) => u.estado === 'Disponible')
-      registrarSolicitud(cuenta.correo, {
-        productoId: producto.id,
-        desde: rango.inicio, hasta: rango.fin,
-        equipo: producto.nombre,
-        curso: '',
-        inicio: rango.inicio,
-        devolucion: rango.fin,
-        motivo: 'Préstamo directo desde el calendario',
-        estado: 'Enviada',
-        unidad: unidadLibre ? unidadLibre.codigo : ''
-      })
-    } catch (error) {
-      console.error('Error al registrar la solicitud:', error)
-    }
-
-    setAviso(`Solicitud enviada para ${fechaCorta(rango.inicio)} → ${fechaCorta(rango.fin)}. La verás en Mis solicitudes.`)
-    limpiarSeleccion()
+    const fechas = new URLSearchParams({ inicio: rango.inicio, devolucion: rango.fin })
+    navigate(`/catalogo/${producto.id}/solicitar?${fechas}`)
   }
 
   return (

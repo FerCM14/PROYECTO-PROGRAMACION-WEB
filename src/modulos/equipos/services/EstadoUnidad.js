@@ -1,40 +1,16 @@
-import { PRODUCTOS, cambiarEstadoUnidad, obtenerProducto } from './Producto.js'
-// TODO(API): cruce con otra entidad: el estado de una unidad depende de sus préstamos; lo resolverá el servidor (GET /equipos/:id/unidades/:codigo).
-import { obtenerPrestamos } from '../../prestamos/services/Identificacion.js'
-// TODO(API): cruce con otra entidad: el estado de una unidad depende de sus reservas; lo resolverá el servidor (GET /equipos/:id/unidades/:codigo).
-import { calcularEstados, hoyISO } from '../../reservas/services/Reservas.js'
+// HU-2 · Cambio manual del estado de una unidad (encargado): PUT /equipos/:id/estado.
+// El API valida la transición y que el cambio no deje sin unidad a un préstamo o solicitud vigente (409).
+import { buscarUnidad, cambiarEstadoUnidadApi } from './Producto.js'
+import { estadoUnidadApi } from '../../../shared/estados'
 
-function leerLista(clave) {
-  const datos = JSON.parse(localStorage.getItem(clave)) ?? []
-  if (!Array.isArray(datos)) throw new Error('Registros no disponibles')
-  return datos
+// Antes los compromisos se leían de localStorage. Ahora los comprueba el API al guardar;
+// la vista ya no los conoce por adelantado (préstamos: HU-4; reservas: fuera de HU-1 a HU-4).
+export function consultarPrestamosUnidad() {
+  return []
 }
 
-export function consultarPrestamosUnidad(codigo) {
-  leerLista('prestamos')
-  return obtenerPrestamos().filter((p) =>
-    p?.unidad === codigo && ['Pendiente de entrega', 'Entregado'].includes(p.estado)
-  )
-}
-
-export function consultarReservasUnidad(producto, unidad, hoy = hoyISO()) {
-  const actuales = leerLista('reservas')
-  // El lector habitual migra el calendario. Aquí solo se consultan los registros.
-  const anteriores = leerLista('calendario-reservas')
-    .filter((r) => r?.tipo === 'Reservada' && !actuales.some((actual) => actual?.id === r.id))
-    .map((r) => ({ ...r, productoId: r.equipoId, desde: r.inicio, hasta: r.fin, creadaEn: Number(r.id) || 0 }))
-  const activas = [...actuales, ...anteriores]
-    .filter((r) => r && !r.cancelada && r.desde && r.hasta >= hoy && r.desde <= r.hasta)
-    .sort((a, b) => (a.creadaEn || 0) - (b.creadaEn || 0))
-  const directas = activas.filter((r) => r.unidad === unidad.codigo)
-
-  const delModelo = activas.filter((r) => Number(r.productoId) === producto.id)
-  const conCupo = calcularEstados(delModelo, hoy)
-  const trasRetiro = calcularEstados(delModelo, hoy, unidad.codigo)
-  const porModelo = delModelo.filter((r) =>
-    !r.unidad && conCupo[r.id]?.estado === 'Confirmada' && trasRetiro[r.id]?.estado !== 'Confirmada'
-  )
-  return { directas, porModelo }
+export function consultarReservasUnidad() {
+  return { directas: [], porModelo: [] }
 }
 
 export function errorTransicionManual(actual, nuevo) {
@@ -46,43 +22,20 @@ export function errorTransicionManual(actual, nuevo) {
   return ''
 }
 
-export function cambiarEstadoUnidadManual(codigo, estado, motivo) {
-  let producto
-  try {
-    producto = PRODUCTOS.map((p) => obtenerProducto(p.id)).find((p) => p.unidades.some((u) => u.codigo === codigo))
-  } catch {
-    return { ok: false, mensaje: 'No se pudo consultar la unidad en este navegador.' }
-  }
-  const unidad = producto?.unidades.find((u) => u.codigo === codigo)
-  if (!unidad) return { ok: false, mensaje: 'No se encontró la unidad en el inventario.' }
+// Resultado: { ok: true } | { ok: false, mensaje, campo? }
+export async function cambiarEstadoUnidadManual(codigo, estado, motivo) {
+  const encontrada = buscarUnidad(codigo)
+  if (!encontrada) return { ok: false, mensaje: 'No se encontró la unidad en el inventario.' }
+  const { producto, unidad } = encontrada
 
   const mensaje = errorTransicionManual(unidad.estado, estado)
   if (mensaje) return { ok: false, mensaje }
 
-  try {
-    if (consultarPrestamosUnidad(codigo).length) {
-      return { ok: false, mensaje: 'La unidad tiene un préstamo comprometido. Resuélvelo antes de cambiar su estado.' }
-    }
-  } catch {
-    return { ok: false, mensaje: 'No se pudieron verificar los préstamos de esta unidad.' }
-  }
-
-  if (estado !== 'Disponible') {
-    try {
-      const reservas = consultarReservasUnidad(producto, unidad)
-      if (reservas.directas.length || reservas.porModelo.length) {
-        return { ok: false, mensaje: 'El cambio dejaría una reserva sin la unidad o el cupo necesario.' }
-      }
-    } catch {
-      return { ok: false, mensaje: 'No se pudieron verificar las reservas de este equipo.' }
-    }
-  }
-
   const nota = (motivo ?? '').trim()
-  if (!nota && (estado === 'Mantenimiento' || estado === 'De baja' || motivo)) {
+  if (!nota && (estado === 'Mantenimiento' || estado === 'De baja')) {
     return { ok: false, campo: 'motivo', mensaje: 'Ingresa un motivo para el cambio de estado.' }
   }
 
-  const resultado = cambiarEstadoUnidad(codigo, estado, nota)
-  return resultado.ok ? resultado : { ok: false, mensaje: 'No se pudo guardar el estado en este navegador.' }
+  // El API exige un motivo en todo cambio; al volver a "Disponible" se usa uno por defecto si no se escribió.
+  return cambiarEstadoUnidadApi(unidad.id, producto.id, estadoUnidadApi(estado), nota || 'Unidad disponible nuevamente')
 }

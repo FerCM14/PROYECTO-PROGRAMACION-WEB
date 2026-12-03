@@ -1,4 +1,4 @@
-import { imagenEquipo } from '../../../shared/utils/imagenes'
+import { imagenEquipo, usarRespaldoImagen } from '../../../shared/utils/imagenes'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import HeaderEncargado from '../../../layout/Header/Header-Encargado'
@@ -39,7 +39,7 @@ function ResumenUnidades({ conteo }) {
   ))
 }
 
-function ModalEliminar({ producto, onCerrar, onConfirmar }) {
+function ModalEliminar({ producto, onCerrar, onConfirmar, eliminando }) {
   const modal = useRef(null)
 
   useEffect(() => {
@@ -60,7 +60,9 @@ function ModalEliminar({ producto, onCerrar, onConfirmar }) {
       <p id="inv-eliminar-detalle">¿Deseas eliminar «{producto.nombre}» del inventario?</p>
       <div className="inv-modal__acciones">
         <button type="button" className="inv-btn inv-btn--sec" onClick={onCerrar}>Cancelar</button>
-        <button type="button" className="inv-btn inv-btn--eliminar" onClick={onConfirmar}>Eliminar</button>
+        <button type="button" className="inv-btn inv-btn--eliminar" onClick={onConfirmar} disabled={eliminando}>
+          {eliminando ? 'Eliminando…' : 'Eliminar'}
+        </button>
       </div>
     </dialog>
   )
@@ -71,7 +73,9 @@ export default function Inventario() {
   const almacen = almacenDeSesion()
   const { pathname, search, hash, state } = useLocation()
   const navigate = useNavigate()
-  const { PRODUCTOS, CATEGORIAS, obtenerCategoria, obtenerProducto, eliminarEquipo: eliminarProducto, cambiarEstadoUnidadManual } = useEquipo()
+  const { PRODUCTOS, CATEGORIAS, obtenerCategoria, obtenerProducto, eliminarEquipo: eliminarProducto, cambiarEstadoUnidadManual, estadoCatalogo, recargarCatalogo } = useEquipo()
+  const catalogo = estadoCatalogo()
+  const [eliminando, setEliminando] = useState(false)
   const [seleccionado, setSeleccionado] = useState(null)
   const [pagina, setPagina] = useState(1)
   const [categoria, setCategoria] = useState('')
@@ -89,13 +93,20 @@ export default function Inventario() {
     }
   }, [state, pathname, search, hash, navigate])
 
+  // GET /productos/inventario + GET /equipos (cargados en el contexto de Equipo)
   const filas = PRODUCTOS.map((p) => {
     const producto = obtenerProducto(p.id)
     return { producto, unidades: producto.unidades, conteo: contar(producto.unidades) }
   })
 
-  function guardar(codigo, estado, nota) {
-    const resultado = cambiarEstadoUnidadManual(codigo, estado, nota)
+  // PUT /equipos/:id/estado
+  async function guardar(codigo, estado, nota) {
+    let resultado
+    try {
+      resultado = await cambiarEstadoUnidadManual(codigo, estado, nota)
+    } catch (error) {
+      return { ok: false, mensaje: error?.message || 'No se pudo guardar el estado.' }
+    }
     if (!resultado.ok) return resultado
     setAviso({
       texto: `Se actualizó el estado de ${codigo}.`
@@ -109,8 +120,18 @@ export default function Inventario() {
     setPagina(1)
   }
 
-  function confirmarEliminacion() {
-    const resultado = eliminarProducto(equipoPorEliminar.id)
+  // DELETE /productos/:id
+  async function confirmarEliminacion() {
+    if (eliminando) return
+    let resultado
+    setEliminando(true)
+    try {
+      resultado = await eliminarProducto(equipoPorEliminar.id)
+    } catch (error) {
+      resultado = { ok: false, motivo: error?.message || 'No se pudo eliminar el equipo.' }
+    } finally {
+      setEliminando(false)
+    }
     setAviso({
       error: !resultado.ok,
       texto: resultado.ok ? `Se eliminó «${equipoPorEliminar.nombre}» del inventario.` : resultado.motivo
@@ -234,7 +255,7 @@ export default function Inventario() {
                 <tr key={p.id}>
                   <td>
                     <div className="inv-foto" aria-hidden="true">
-                      <img src={imagenEquipo(p)} alt={p.nombre} />
+                      <img src={imagenEquipo(p)} alt={p.nombre} onError={(e) => usarRespaldoImagen(e, p.categoria)} />
                     </div>
                   </td>
                   <td className="inv-equipo">{p.nombre}</td>
@@ -279,7 +300,12 @@ export default function Inventario() {
               {!totalResultados && (
                 <tr>
                   <td colSpan={6} className="inv-vacio">
-                    {filas.length ? 'Ningún equipo coincide con estos filtros.' : 'No hay equipos registrados.'}
+                    {!catalogo.cargado && catalogo.cargando
+                      ? 'Cargando inventario…'
+                      : !catalogo.cargado && catalogo.error
+                        ? <>No se pudo cargar el inventario: {catalogo.error}{' '}
+                            <button type="button" className="inv-btn inv-btn--sec" onClick={() => recargarCatalogo().catch(() => {})}>Reintentar</button></>
+                        : filas.length ? 'Ningún equipo coincide con estos filtros.' : 'No hay equipos registrados.'}
                   </td>
                 </tr>
               )}
@@ -333,6 +359,7 @@ export default function Inventario() {
           producto={equipoPorEliminar}
           onCerrar={() => setEquipoPorEliminar(null)}
           onConfirmar={confirmarEliminacion}
+          eliminando={eliminando}
         />
       )}
 

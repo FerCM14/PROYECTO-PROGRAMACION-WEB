@@ -50,12 +50,11 @@ function EstadoCredenciales({ onRegistro }) {
   )
 }
 
-// Estado: error inesperado al leer las cuentas
-function EstadoError() {
+// Estado: sin conexión con el API o error del servidor
+function EstadoError({ mensaje }) {
   return (
     <div className="login-alerta" role="alert">
-      No se pudo iniciar sesión en este navegador. Revisa que el
-      almacenamiento local esté habilitado e inténtalo de nuevo.
+      {mensaje || 'No se pudo iniciar sesión. Inténtalo de nuevo en unos minutos.'}
     </div>
   )
 }
@@ -102,6 +101,7 @@ function LoginPage() {
   const [cargando, setCargando] = useState(false)
   const [deuda, setDeuda] = useState(null)
   const [bloqueo, setBloqueo] = useState(null)
+  const [mensajeError, setMensajeError] = useState('')
 
   const manejarCorreo = (e) => {
     setCorreo(e.target.value)
@@ -115,7 +115,7 @@ function LoginPage() {
     if (errores.contrasena) setErrores({ ...errores, contrasena: undefined })
   }
 
-  const manejarSubmit = (e) => {
+  const manejarSubmit = async (e) => {
     e.preventDefault()
     if (cargando) return
     setEstado(null)
@@ -127,10 +127,9 @@ function LoginPage() {
 
     setCargando(true)
 
-    // pequeña espera para que se vea el estado "Ingresando..."
-    setTimeout(() => {
+    {
       try {
-        const respuesta = iniciarSesion(correo, contrasena)
+        const respuesta = await iniciarSesion(correo, contrasena) // POST /auth/login
 
         if (!respuesta.ok) {
           setCargando(false)
@@ -161,9 +160,10 @@ function LoginPage() {
       } catch (error) {
         console.error('Error al iniciar sesión:', error)
         setCargando(false)
+        setMensajeError(error?.message || '')
         setEstado('error')
       }
-    }, 800)
+    }
   }
 
   return (
@@ -182,7 +182,7 @@ function LoginPage() {
             <EstadoCredenciales onRegistro={() => navigate('/register')} />
           )}
 
-          {estado === 'error' && <EstadoError />}
+          {estado === 'error' && <EstadoError mensaje={mensajeError} />}
           {estado === 'bloqueada' && <div className="login-alerta" role="alert"><strong>Cuenta bloqueada.</strong><p>Motivo: {bloqueo?.razon}</p>{bloqueo?.detalle && <p>{bloqueo.detalle}</p>}</div>}
           {estado === 'pendiente' && (
               <div className="login-alerta" role="alert">

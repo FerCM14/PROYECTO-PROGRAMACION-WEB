@@ -39,7 +39,7 @@ function soles(monto) {
 
 // Días de retraso de un préstamo: devuelto -> lo guardado; vigente -> hoy - pactada
 function diasRetrasoDe(p) {
-  if (p.estado === 'Devuelto') return p.devolucion?.diasRetraso || 0
+  if (p.estado === 'Devuelta') return p.diasRetraso || 0
   const ahora = new Date()
   const hoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate())
   return Math.max(0, Math.round((hoy - parsear(p.hasta)) / MS_DIA))
@@ -53,7 +53,7 @@ function cargar(correo, { obtenerCuenta, obtenerDeudas, obtenerDeudasPendientes,
   const pendientes = obtenerDeudasPendientes(correo)
 
   const filas = obtenerPrestamos()
-    .filter((p) => p.correo === cuenta.correo && p.estado !== 'Pendiente de entrega')
+    .filter((p) => p.correo === cuenta.correo && p.estado !== 'Aprobada')
     .sort((a, b) => String(b.desde).localeCompare(String(a.desde)))
     .map((p) => {
       const deDelPrestamo = deudas.filter((d) => d.codigo === p.codigo)
@@ -66,7 +66,7 @@ function cargar(correo, { obtenerCuenta, obtenerDeudas, obtenerDeudasPendientes,
         dias: diasRetrasoDe(p),
         pendiente: deDelPrestamo.filter((d) => !d.pagada).reduce((s, d) => s + d.monto, 0),
         pagado: deDelPrestamo.filter((d) => d.pagada).reduce((s, d) => s + d.monto, 0),
-        faltantes: p.devolucion?.accesoriosFaltantes?.length || 0
+        faltantes: 0 // faltantes y daños en la devolución: HU-5
       }
     })
 

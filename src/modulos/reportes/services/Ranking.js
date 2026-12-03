@@ -38,10 +38,10 @@ export function calcularRanking({ desde, hasta, categoria = '' }) {
 export function usuariosConResumen() {
   const solicitudes = obtenerTodasLasSolicitudes(); const prestamos = obtenerPrestamos()
   return obtenerCuentas().filter((c) => c.rol === 'estudiante').map((c) => {
-    const conRetraso = prestamos.filter((p) => p.correo === c.correo && ((p.devolucion?.diasRetraso || 0) > 0 || (p.estado === 'Entregado' && p.hasta < hoyISO())))
+    const conRetraso = prestamos.filter((p) => p.correo === c.correo && ((p.diasRetraso || 0) > 0 || (p.estado === 'Entregada' && p.hasta < hoyISO())))
     const codigos = new Set(conRetraso.map((p) => p.codigo))
     const retrasos = conRetraso.length + obtenerRetrasos(c.correo).filter((r) => !codigos.has(r.codigo)).length
-    const dias = conRetraso.reduce((s,p) => s+(p.devolucion?.diasRetraso || Math.max(0,diferenciaDias(p.hasta,hoyISO()) || 0)),0)
+    const dias = conRetraso.reduce((s,p) => s+(p.diasRetraso || Math.max(0,diferenciaDias(p.hasta,hoyISO()) || 0)),0)
     const estado = c.bloqueada ? 'Bloqueado' : c.deuda ? 'Con deuda' : 'Habilitado'
     return { ...c, codigo: c.correo.split('@')[0], prestamos: solicitudes.filter((s) => s.correo === c.correo).length, retrasos, dias, estado, monto: estado === 'Habilitado' ? 0 : retrasos*15 }
   })

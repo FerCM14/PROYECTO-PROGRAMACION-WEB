@@ -1,16 +1,10 @@
-import { PRODUCTOS, obtenerProducto } from './Producto'
+// HU-2 · Inventario del encargado: productos con sus unidades (cargados del API en Producto.js).
+import { PRODUCTOS } from './Producto'
 
 export function obtenerInventario() {
-  let cambios = {}
-  try { cambios = JSON.parse(localStorage.getItem('inventario-estados')) || {} } catch { /* sin cambios */ }
-  return PRODUCTOS.map((p) => {
-    const producto = obtenerProducto(p.id)
-    return { ...producto, unidades: producto.unidades.map((u) => ({
-      ...u, ...cambios[u.codigo]
-    })) }
-  })
+  return PRODUCTOS.map((p) => ({ ...p, unidades: [...p.unidades] }))
 }
 
 export function contarUnidades() {
-  return obtenerInventario().reduce((total, p) => total + p.unidades.length, 0)
+  return PRODUCTOS.reduce((total, p) => total + (p.unidadesCargadas ? p.unidades.length : p.total), 0)
 }

@@ -1,39 +1,35 @@
-import { crearPrestamo, obtenerPrestamos } from './Identificacion'
-// TODO(API): cruce con otra entidad: aprobar valida la cuenta del estudiante (bloqueo/deuda); lo validará el servidor en PATCH /prestamos/:id/aprobar.
-import { obtenerCuenta } from '../../usuarios/services/cuentas'
-import { totalDeuda } from './deudas'
-// TODO(API): cruce con otra entidad: aprobar comprueba unidades libres del equipo; lo validará el servidor en PATCH /prestamos/:id/aprobar.
-import { unidadesDisponiblesEnRango } from '../../equipos/services/CupoEquipo'
-// TODO(API): cruce con otra entidad: aprobar descuenta reservas vigentes; lo validará el servidor en PATCH /prestamos/:id/aprobar.
-import { calcularEstados, obtenerTodasLasReservas } from '../../reservas/services/Reservas'
-import { hoyISO, diferenciaDias, sumarDias as sumarFecha } from '../../../shared/utils/fechas'
-import { operarHu4, leerListaHu4 } from '../../../shared/utils/OperacionHu4'
-import { guardarDato } from '../../../shared/utils/almacenamiento'
-// TODO(API): cruce con otra entidad: la bandeja muestra datos del equipo; llegarán embebidos en GET /prestamos.
+// HU-4 · Bandeja del encargado contra el API REST (/prestamos). Ya no usa localStorage.
+//   Bandeja                → GET /prestamos/bandeja?estado&q&productoId&categoria&desde&hasta&page&limit
+//   Unidades para asignar  → GET /prestamos/:id/unidades-disponibles
+//   Aprobar                → PUT /prestamos/:id/aprobar      { equipoId, motivoAprobacion?, autorizacionVerificada? }
+//   Rechazar               → PUT /prestamos/:id/rechazar     { motivoRechazo, detalle? }
+//   Reprogramar            → PUT /prestamos/:id/reprogramar  { fechaInicio, fechaDevolucion }
+// El API valida estado de la solicitud, cuenta y deuda del solicitante, duración y cupo en la misma transacción.
+import { apiGet, apiPut, ErrorApi } from '../../../shared/api'
+import { estadoPrestamoApi, ESTADO_PRESTAMO_UI } from '../../../shared/estados'
+import { prestamoDesdeApi, registros, refrescarRegistro } from './RegistroPrestamos'
+// Cruce con Equipo: datos del producto (nombre, unidades, duración) para mostrar y proponer fechas.
 import { PRODUCTOS, obtenerProducto } from '../../equipos/services/Producto'
-const CLAVE_SOLICITUDES = 'solicitudes'
+import { hoyISO, diferenciaDias, sumarDias as sumarFecha } from '../../../shared/utils/fechas'
 
-// Los nombres de campo de la solicitud pueden variar: se toma el primero que exista
+/* ---------- Lectura de campos y formato (las vistas los usan tal cual) ---------- */
+
 export const pick = (obj, claves, defecto = '') => {
   for (const c of claves) if (obj[c] !== undefined && obj[c] !== null && obj[c] !== '') return obj[c]
   return defecto
 }
 export const claveDe = (obj, claves, defecto) => claves.find((c) => obj[c] !== undefined) || defecto
 
-export const desdeDe = (s) => pick(s, ['fechaInicio', 'desde', 'inicio', 'fechaRecojo'])
-export const hastaDe = (s) => pick(s, ['fechaFin', 'hasta', 'fin', 'fechaDevolucion', 'devolucion'])
-export const equipoDe = (s) => pick(s, ['equipo', 'nombreEquipo', 'producto', 'nombreProducto'])
-export const motivoDe = (s) => pick(s, ['motivo', 'proposito', 'uso', 'descripcion'])
+export const desdeDe = (s) => pick(s, ['desde', 'inicio', 'fechaInicio'])
+export const hastaDe = (s) => pick(s, ['hasta', 'devolucion', 'fechaDevolucion'])
+export const equipoDe = (s) => pick(s, ['equipo', 'nombreEquipo', 'producto'])
+export const motivoDe = (s) => pick(s, ['motivo', 'proposito', 'descripcion'])
 
 export function buscarProducto(s) {
-  const id = pick(s, ['productoId', 'idProducto', 'equipoId', 'idEquipo'], null)
-  if (id !== null) return obtenerProducto(id)
-  const codigo = pick(s, ['codigoProducto', 'codigoEquipo'], null)
-  const nombre = String(equipoDe(s)).toLowerCase()
-  const p = PRODUCTOS.find(
-    (x) => (codigo && x.codigo === codigo) || (nombre && x.nombre.toLowerCase() === nombre)
-  )
-  return p ? obtenerProducto(p.id) : null
+  if (!s) return null
+  if (s.productoId !== null && s.productoId !== undefined) return obtenerProducto(s.productoId)
+  const unidad = s.unidad
+  return unidad ? PRODUCTOS.find((p) => p.unidades?.some((u) => u.codigo === unidad)) || null : null
 }
 
 export const fmt = (iso, conAnio = true) => {
@@ -42,11 +38,7 @@ export const fmt = (iso, conAnio = true) => {
   return conAnio ? `${d}/${m}/${a}` : `${d}/${m}`
 }
 
-export const sumarDias = (iso, dias) => {
-  const f = new Date(`${iso}T12:00:00`)
-  f.setDate(f.getDate() + dias)
-  return f.toISOString().slice(0, 10)
-}
+export const sumarDias = (iso, dias) => sumarFecha(iso, dias)
 
 export const soles = (n) => `S/ ${Number(n || 0).toFixed(2)}`
 
@@ -60,118 +52,134 @@ export function antiguedad(s) {
   return `hace ${Math.floor(horas / 24)} d`
 }
 
-export function guardarCambios(codigo, cambios) {
+// Deuda del solicitante: la trae la bandeja (usuario.deudaPendiente). El API la vuelve a validar al aprobar.
+export function deudaEstudiante(cuenta) {
+  const monto = Number(cuenta?.deuda?.monto) || 0
+  return monto > 0 ? { ...cuenta.deuda, monto } : null
+}
+
+/* ---------- Errores del API → resultado para la vista ---------- */
+
+// { ok: false, motivo: mensaje legible, status, errores }. Red y 5xx se lanzan.
+function resultadoDeError(error) {
+  if (!(error instanceof ErrorApi) || error.status === 0 || error.status >= 500) throw error
+  return { ok: false, motivo: error.message, status: error.status, errores: error.errores || {} }
+}
+
+async function escribir(id, ruta, cuerpo) {
   try {
-    const lista = JSON.parse(localStorage.getItem(CLAVE_SOLICITUDES)) || []
-    guardarDato(
-      CLAVE_SOLICITUDES,
-      JSON.stringify(lista.map((s) => (s.codigo === codigo ? { ...s, ...cambios } : s)))
-    )
-  } catch {
-    throw new Error('No se pudo guardar la solicitud en este navegador.')
+    const respuesta = await apiPut(`/prestamos/${Number(id)}/${ruta}`, cuerpo)
+    const prestamo = await refrescarRegistro(id, respuesta)
+    return { ok: true, prestamo: prestamo || prestamoDesdeApi(respuesta) }
+  } catch (error) {
+    const resultado = resultadoDeError(error)
+    // 404/409: la solicitud cambió o fue retirada; se refresca para que la bandeja muestre su estado real.
+    if ([404, 409].includes(resultado.status)) await refrescarRegistro(id)
+    return resultado
   }
 }
 
-// Se conservan los parámetros usados por las vistas existentes.
-export function unidadesLibres(producto, desde, hasta, todas = leerListaHu4('solicitudes'), codigoActual, hoy = hoyISO()) {
-  if (!producto) return []
-  // Leer estrictamente evita aprobar sobre registros dañados.
-  leerListaHu4('prestamos')
-  leerListaHu4('reservas')
-  leerListaHu4('calendario-reservas')
-  const reales = obtenerPrestamos()
-  const codigos = new Set(producto.unidades.map((u) => u.codigo))
-  const prestamos = reales.filter((p) => ['Pendiente de entrega', 'Entregado'].includes(p.estado) &&
-    (Number(p.productoId) === producto.id || codigos.has(p.unidad)))
-  // Compatibilidad con aprobaciones antiguas sin registro de préstamo.
-  todas.filter((s) => s.codigo !== codigoActual && ['Aprobada', 'Entregada'].includes(s.estado) &&
-    codigos.has(s.unidad) && !reales.some((p) => p.solicitud === s.codigo || p.codigo === s.prestamo))
-    .forEach((s) => prestamos.push({ unidad: s.unidad, desde: desdeDe(s), hasta: hastaDe(s),
-      estado: s.estado === 'Entregada' ? 'Entregado' : 'Pendiente de entrega' }))
-  const reservas = obtenerTodasLasReservas({ migrar: false }).filter((r) => Number(r.productoId) === producto.id)
-  const estados = calcularEstados(reservas, hoy)
-  const confirmadas = reservas.filter((r) => estados[r.id]?.estado === 'Confirmada').sort((a, b) => a.creadaEn - b.creadaEn)
-  return unidadesDisponiblesEnRango(producto, prestamos, confirmadas, desde, hasta, hoy)
-}
+/* ---------- Bandeja paginada (GET /prestamos/bandeja) ---------- */
 
-export function deudaEstudiante(cuenta) {
-  const monto = Math.max(Number(cuenta?.deuda?.monto) || 0, cuenta ? totalDeuda(cuenta.correo) : 0)
-  return monto > 0 ? { ...cuenta?.deuda, monto } : null
-}
-
-function solicitudPendiente(codigo) {
-  const solicitud = leerListaHu4('solicitudes').find((s) => s.codigo === codigo)
-  if (!solicitud || solicitud.estado !== 'Enviada') throw new Error('La solicitud ya no está pendiente. Actualiza la bandeja.')
-  return solicitud
-}
-
-function validarRango(producto, desde, hasta, hoy) {
-  const dias = diferenciaDias(desde, hasta)
-  if (dias === null || dias < 0 || desde < hoy) throw new Error('Revisa las fechas: el inicio no puede ser pasado y la devolución debe ser posterior o igual.')
-  if (producto.duracionMax !== null && dias > producto.duracionMax) throw new Error(`El préstamo no puede superar ${producto.duracionMax} días.`)
-  return dias
-}
-
-export function aprobarSolicitud(codigo, unidad, hoy = hoyISO()) {
-  return operarHu4(['prestamos', 'solicitudes'], () => {
-    const solicitud = solicitudPendiente(codigo)
-    const cuenta = obtenerCuenta(solicitud.correo)
-    if (!cuenta || cuenta.bloqueada || deudaEstudiante(cuenta)) throw new Error('El estudiante no existe, está bloqueado o tiene deuda pendiente.')
-    const producto = buscarProducto(solicitud)
-    if (!producto) throw new Error('El equipo ya no existe.')
-    const desde = desdeDe(solicitud)
-    const hasta = hastaDe(solicitud)
-    validarRango(producto, desde, hasta, hoy)
-    if (!unidadesLibres(producto, desde, hasta, undefined, codigo, hoy).some((u) => u.codigo === unidad)) {
-      throw new Error('La unidad ya no está disponible en todo el rango. Vuelve a consultar las unidades.')
-    }
-    if (obtenerPrestamos().some((p) => p.solicitud === codigo)) throw new Error('La solicitud ya tiene un préstamo registrado.')
-    const resultado = crearPrestamo({ solicitud: codigo, correo: cuenta.correo, productoId: producto.id,
-      equipo: producto.nombre, unidad, desde, hasta })
-    if (!resultado.ok) return resultado
-    guardarCambios(codigo, { estado: 'Aprobada', unidad, prestamo: resultado.prestamo.codigo })
-    return resultado
+// filtros de la vista: { estado: 'Enviada' | ... | 'todas', q, productoId, categoria, desde, hasta, page, limit }
+export async function obtenerBandeja({ estado = 'todas', q, productoId, categoria, desde, hasta, page = 1, limit = 10 } = {}) {
+  const estadoApi = ['todas', 'todos'].includes(estado) ? undefined : estadoPrestamoApi(estado)
+  if (!['todas', 'todos'].includes(estado) && !estadoApi) throw new Error(`Estado desconocido: ${estado}`)
+  const r = await apiGet('/prestamos/bandeja', {
+    estado: estadoApi,
+    q: q?.trim() || undefined,
+    productoId: productoId || undefined,
+    categoria: categoria && categoria !== 'todas' ? categoria : undefined,
+    desde: desde || undefined,
+    hasta: hasta || undefined,
+    page,
+    limit
   })
+  return {
+    solicitudes: (r?.data || []).map(prestamoDesdeApi),
+    meta: r?.meta || { total: 0, page, limit, totalPages: 1 },
+    contadores: Object.fromEntries(Object.entries(ESTADO_PRESTAMO_UI).map(([api, ui]) => [ui, Number(r?.contadores?.[api] || 0)]))
+  }
+}
+
+/* ---------- Asignación de unidad (GET /prestamos/:id/unidades-disponibles) ---------- */
+
+// Unidades libres en todo el rango de la solicitud: [{ id, codigo, estado, ubicacion }].
+// Resultado: { ok: true, unidades } | { ok: false, motivo, status }
+export async function unidadesLibres(id) {
+  try {
+    const unidades = await apiGet(`/prestamos/${Number(id)}/unidades-disponibles`)
+    return { ok: true, unidades: Array.isArray(unidades) ? unidades : [] }
+  } catch (error) {
+    const resultado = resultadoDeError(error)
+    if ([404, 409].includes(resultado.status)) await refrescarRegistro(id)
+    return resultado
+  }
+}
+export const consultarUnidadesDisponibles = unidadesLibres
+
+/* ---------- Aprobar / rechazar / reprogramar ---------- */
+
+// equipoId: id numérico de la unidad elegida entre las que devolvió unidadesLibres.
+export async function aprobarSolicitud(id, equipoId, { autorizacionVerificada, motivoAprobacion } = {}) {
+  const unidad = Number(equipoId)
+  if (!Number.isInteger(unidad) || unidad <= 0) return { ok: false, motivo: 'Selecciona una unidad para aprobar.' }
+  const cuerpo = { equipoId: unidad }
+  if (autorizacionVerificada !== undefined) cuerpo.autorizacionVerificada = Boolean(autorizacionVerificada)
+  if (motivoAprobacion?.trim()) cuerpo.motivoAprobacion = motivoAprobacion.trim()
+  return escribir(id, 'aprobar', cuerpo)
 }
 
 export const MOTIVOS_RECHAZO = ['Penalidad pendiente', 'Sin unidades disponibles', 'Equipo en mantenimiento', 'Datos incompletos', 'Otro']
 
-export function rechazarSolicitud(codigo, motivo, detalle = '') {
-  return operarHu4(['solicitudes'], () => {
-    solicitudPendiente(codigo)
-    if (!MOTIVOS_RECHAZO.includes(motivo)) throw new Error('Selecciona un motivo de rechazo válido.')
-    if (motivo === 'Otro' && !detalle.trim()) throw new Error('Describe el motivo del rechazo.')
-    guardarCambios(codigo, { estado: 'Rechazada', motivoRechazo: detalle.trim() ? `${motivo}: ${detalle.trim()}` : motivo })
-    return { ok: true }
+export async function rechazarSolicitud(id, motivo, detalle = '') {
+  if (!MOTIVOS_RECHAZO.includes(motivo)) return { ok: false, motivo: 'Selecciona un motivo de rechazo válido.' }
+  const texto = String(detalle || '').trim()
+  if (motivo === 'Otro' && !texto) return { ok: false, motivo: 'Describe el motivo del rechazo.' }
+  return escribir(id, 'rechazar', texto ? { motivoRechazo: motivo, detalle: texto } : { motivoRechazo: motivo })
+}
+
+// propuesta: { inicio, fin } (AAAA-MM-DD). La solicitud sigue pendiente con las nuevas fechas.
+export async function reprogramarSolicitud(id, propuesta) {
+  if (!propuesta?.inicio || !propuesta?.fin) return { ok: false, motivo: 'No se encontró un rango disponible.' }
+  const resultado = await escribir(id, 'reprogramar', { fechaInicio: propuesta.inicio, fechaDevolucion: propuesta.fin })
+  return resultado.ok ? { ...resultado, propuesta: { ...propuesta, dias: diferenciaDias(propuesta.inicio, propuesta.fin) } } : resultado
+}
+
+/* ---------- Propuesta de nuevas fechas ---------- */
+// Sugerencia local con el mismo criterio de cupo del API (préstamos aprobados/activos con unidad asignada).
+// Es solo una propuesta: PUT /prestamos/:id/reprogramar la vuelve a validar y responde 409 si ya no hay cupo.
+
+function ocupaRango(otro, inicio, fin, hoy) {
+  if (!otro.desde || !otro.hasta || otro.desde > otro.hasta) return true
+  // Un préstamo entregado y vencido sigue ocupando la unidad hasta su devolución.
+  if (otro.estadoApi === 'activo') return otro.hasta < hoy || inicio <= otro.hasta
+  return otro.desde <= fin && otro.hasta >= inicio
+}
+
+export function unidadesLibresEnRango(producto, compromisos, inicio, fin, hoy = hoyISO(), idExcluido = null) {
+  if (!producto || !inicio || !fin || inicio > fin || fin < hoy) return []
+  const otros = compromisos.filter((p) => p.id !== idExcluido && ['aprobado', 'activo'].includes(p.estadoApi))
+  if (otros.some((p) => !p.unidad && ocupaRango(p, inicio, fin, hoy))) return []
+  return (producto.unidades || []).filter((u) => {
+    if (!['Disponible', 'Prestada'].includes(u.estado)) return false
+    if (u.estado === 'Prestada' && !otros.some((p) => p.unidad === u.codigo && p.estadoApi === 'activo')) return false
+    return !otros.some((p) => p.unidad === u.codigo && ocupaRango(p, inicio, fin, hoy))
   })
 }
 
-export function proponerFechas(solicitud, hoy = hoyISO()) {
+export function proponerFechas(solicitud, hoy = hoyISO(), compromisos = registros()) {
   const producto = buscarProducto(solicitud)
   if (!producto) return null
   const original = diferenciaDias(desdeDe(solicitud), hastaDe(solicitud))
   const dias = Math.min(original !== null && original >= 0 ? original : 5, producto.duracionMax ?? Infinity)
+  const propios = compromisos.filter((p) => p.productoId === producto.id || producto.unidades?.some((u) => u.codigo === p.unidad))
   let inicio = sumarFecha(desdeDe(solicitud), 1)
   if (!inicio || inicio < hoy) inicio = hoy
   for (let i = 0; i < 60; i += 1) {
     const fin = sumarFecha(inicio, dias)
-    if (unidadesLibres(producto, inicio, fin, undefined, solicitud.codigo, hoy).length) return { inicio, fin, dias }
+    if (unidadesLibresEnRango(producto, propios, inicio, fin, hoy, solicitud.id).length) return { inicio, fin, dias }
     inicio = sumarFecha(inicio, 1)
   }
   return null
-}
-
-export function reprogramarSolicitud(codigo, propuesta, hoy = hoyISO()) {
-  return operarHu4(['solicitudes'], () => {
-    const solicitud = solicitudPendiente(codigo)
-    const producto = buscarProducto(solicitud)
-    if (!producto || !propuesta) throw new Error('No se encontró un rango disponible.')
-    const { inicio, fin } = propuesta
-    const dias = validarRango(producto, inicio, fin, hoy)
-    if (!unidadesLibres(producto, inicio, fin, undefined, codigo, hoy).length) throw new Error('La disponibilidad cambió. Consulta una nueva propuesta.')
-    guardarCambios(codigo, { inicio, devolucion: fin, desde: inicio, hasta: fin, dias,
-      fechaInicio: inicio, fechaFin: fin, fechaDevolucion: fin, reprogramada: true,
-      ...(solicitud.fin !== undefined ? { fin } : {}), ...(solicitud.fechaRecojo !== undefined ? { fechaRecojo: inicio } : {}) })
-    return { ok: true, propuesta: { inicio, fin, dias } }
-  })
 }

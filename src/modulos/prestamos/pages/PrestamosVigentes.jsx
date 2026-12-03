@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useActualizacion } from '../../../shared/hooks/useActualizacion'
 // src/modulos/prestamos/pages/PrestamosVigentes.jsx
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -7,7 +7,6 @@ import FooterEncargado from '../../../layout/Footer/Footer-Encargado'
 import Operacion from '../../../layout/Operacion'
 import './PrestamosVigentes.css'
 import { usePrestamo } from '../hooks/usePrestamo'
-import { useUsuario } from '../../usuarios/hooks/useUsuario'
 
 const MS_DIA = 1000 * 60 * 60 * 24
 
@@ -31,53 +30,52 @@ function formatearFecha(texto) {
   return `${dia}/${mes}/${anio}`
 }
 
-function nombreEstudiante(correo, obtenerCuenta) {
-  const cuenta = obtenerCuenta(correo)
-  if (!cuenta) return correo
-  return `${cuenta.nombres} ${cuenta.apellidos}`.trim()
-}
-
-function clasificar(busqueda, { obtenerPrestamos, obtenerCuenta }) {
+// Préstamos de GET /prestamos/vigentes: el API ya los clasifica (vencido | vence_hoy | en_curso)
+// con la fecha de Lima y los ordena por devolución pactada.
+function clasificar(prestamos) {
   const ahora = new Date()
   const hoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate())
-
-  const vigentes = obtenerPrestamos()
-    .filter((p) => p.estado === 'Entregado')
-    .filter((p) => `${p.codigo} ${p.unidad} ${p.equipo} ${nombreEstudiante(p.correo, obtenerCuenta)}`.toLowerCase().includes(busqueda.trim().toLowerCase()))
-    .map((p) => {
-      const dias = Math.round((parsearFecha(p.hasta) - hoy) / MS_DIA)
-      return {
-        codigo: p.codigo,
-        unidad: p.unidad,
-        vencimiento: p.hasta,
-        estudiante: nombreEstudiante(p.correo, obtenerCuenta),
-        dias
-      }
-    })
-    .sort((a, b) => a.dias - b.dias)
-
+  const filas = prestamos.map((p) => ({
+    id: p.id,
+    codigo: p.prestamo || p.codigo,
+    unidad: p.unidad,
+    vencimiento: p.hasta,
+    estudiante: p.solicitante?.nombres || p.correo,
+    tipo: p.vencimiento,
+    dias: Math.round((parsearFecha(p.hasta) - hoy) / MS_DIA)
+  }))
   return {
-    vencidos: vigentes.filter((p) => p.dias < 0),
-    hoy: vigentes.filter((p) => p.dias === 0),
-    enCurso: vigentes.filter((p) => p.dias > 0),
-    total: vigentes.length
+    vencidos: filas.filter((p) => p.tipo === 'vencido'),
+    hoy: filas.filter((p) => p.tipo === 'vence_hoy'),
+    enCurso: filas.filter((p) => p.tipo === 'en_curso' || p.tipo === 'sin_fecha'),
+    total: filas.length
   }
 }
 
 function PrestamosVigentes() {
-  const { obtenerPrestamos } = usePrestamo()
-  const { obtenerCuenta } = useUsuario()
+  const { obtenerVigentes, estadoPrestamos } = usePrestamo()
   const navigate = useNavigate()
   const [busqueda, setBusqueda] = useState('')
   const [parametros] = useSearchParams()
   const soloVencidos = parametros.get('vencidos') === '1'
   useActualizacion()
-  const { vencidos, hoy, enCurso, total } = clasificar(busqueda, { obtenerPrestamos, obtenerCuenta })
+  // Se vuelve a consultar al buscar y cuando cambia la caché de préstamos (p. ej., tras una devolución).
+  const version = estadoPrestamos().version
+  const clave = `${busqueda.trim()}|${version}`
+  const [datos, setDatos] = useState({ clave: null, prestamos: [], error: '' })
+
+  useEffect(() => {
+    let vigente = true
+    obtenerVigentes({ q: clave.split('|')[0] })
+      .then((r) => { if (vigente) setDatos({ clave, prestamos: r.prestamos, error: '' }) })
+      .catch((e) => { if (vigente) setDatos({ clave, prestamos: [], error: e.message || 'No se pudieron cargar los préstamos vigentes.' }) })
+    return () => { vigente = false }
+  }, [clave, obtenerVigentes])
+
+  const cargando = datos.clave !== clave
+  const { vencidos, hoy, enCurso, total } = clasificar(datos.prestamos)
 
   const registrarDevolucion = (codigo) =>
-    navigate(`${RUTAS.devoluciones}?prestamo=${codigo}`)
-
-  const renovar = (codigo) =>
     navigate(`${RUTAS.devoluciones}?prestamo=${codigo}`)
 
   return (
@@ -96,8 +94,10 @@ function PrestamosVigentes() {
             hoy · {vencidos.length} {vencidos.length === 1 ? 'vencido' : 'vencidos'}
           </p>
 
-          {soloVencidos && vencidos.length === 0 && <p className="pv-vacio">No hay préstamos vencidos.</p>}
-          {!soloVencidos && total === 0 && <p className="pv-vacio">No hay préstamos vigentes por ahora.</p>}
+          {cargando && <p role="status">Cargando préstamos vigentes…</p>}
+          {!cargando && datos.error && <p role="alert" className="pv-vacio">{datos.error}</p>}
+          {!cargando && !datos.error && soloVencidos && vencidos.length === 0 && <p className="pv-vacio">No hay préstamos vencidos.</p>}
+          {!cargando && !datos.error && !soloVencidos && total === 0 && <p className="pv-vacio">No hay préstamos vigentes por ahora.</p>}
 
           {vencidos.length > 0 && (
             <section className="pv-seccion">
@@ -112,7 +112,7 @@ function PrestamosVigentes() {
                   <span>Acción</span>
                 </div>
                 {vencidos.map((p) => (
-                  <div className="pv-fila" key={p.codigo}>
+                  <div className="pv-fila" key={p.id}>
                     <span className="pv-codigo">{p.codigo}</span>
                     <span className="pv-mono">{p.unidad}</span>
                     <span>{p.estudiante}</span>
@@ -136,7 +136,7 @@ function PrestamosVigentes() {
               <h2 className="pv-etiqueta pv-etiqueta--ambar">VENCEN HOY · {hoy.length}</h2>
               <div className="pv-tabla pv-tabla--hoy">
                 {hoy.map((p) => (
-                  <div className="pv-fila" key={p.codigo}>
+                  <div className="pv-fila" key={p.id}>
                     <span className="pv-codigo">{p.codigo}</span>
                     <span className="pv-mono">{p.unidad}</span>
                     <span>{p.estudiante}</span>
@@ -168,7 +168,7 @@ function PrestamosVigentes() {
                   <span>Acción</span>
                 </div>
                 {enCurso.map((p) => (
-                  <div className="pv-fila" key={p.codigo}>
+                  <div className="pv-fila" key={p.id}>
                     <span className="pv-codigo">{p.codigo}</span>
                     <span className="pv-mono">{p.unidad}</span>
                     <span>{p.estudiante}</span>
@@ -179,10 +179,6 @@ function PrestamosVigentes() {
                     <span className="pv-acciones">
                       <button className="pv-accion" onClick={() => registrarDevolucion(p.codigo)}>
                         Devolución
-                      </button>
-                      <span className="pv-punto"> · </span>
-                      <button className="pv-accion" onClick={() => renovar(p.codigo)}>
-                        Renovar
                       </button>
                     </span>
                   </div>

@@ -1,10 +1,10 @@
 import './FormularioSolicitud.css'
 import { useState } from 'react'
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import HeaderEstudiante from '../../../layout/Header/Header-Estudiante'
 import FooterEstudiante from '../../../layout/Footer/Footer-Estudiante'
 import Error403 from '../../../layout/pages/403'
-import { imagenEquipo } from '../../../shared/utils/imagenes'
+import { imagenEquipo, usarRespaldoImagen } from '../../../shared/utils/imagenes'
 import {
   hoyISO,
   sumarDias,
@@ -14,11 +14,14 @@ import {
 } from '../../../shared/utils/fechasCalendario'
 import { useUsuario } from '../../usuarios/hooks/useUsuario'
 import { useEquipo } from '../../equipos/hooks/useEquipo'
+import { useProductoDetalle } from '../../equipos/hooks/useProductoDetalle'
 import { usePrestamo } from '../hooks/usePrestamo'
 
+// HU-3 · La solicitud se envía con POST /prestamos. El API valida curso, motivo (≥ 20 caracteres),
+// fechas, duración máxima, deuda y que haya unidades libres en todo el rango (409 si no hay cupo).
 const MIN_MOTIVO = 20
-const DIAS_SUGERIDOS = 5
 const HORA_DEVOLUCION = '19:00'
+const FORMATO_FECHA = /^\d{4}-\d{2}-\d{2}$/
 
 const CURSOS = [
   'IN324 Laboratorio de Circuitos Electrónicos · Ing. Elena Rivas',
@@ -44,51 +47,60 @@ function AvisoDuracion({ dias, max, fechaMaxima }) {
   )
 }
 
-// Estado: sin unidades libres en las fechas pedidas (mensaje amarillo)
-function AvisoSinDisponibilidad({ inicio, fin, sugerido, onUsar }) {
+// Estado: sin unidades libres en las fechas pedidas (mensaje amarillo, respuesta 409 del API)
+function AvisoSinDisponibilidad({ inicio, fin, mensaje }) {
   return (
     <div className="solicitud-aviso solicitud-aviso-amarillo" role="alert">
       Fechas no disponibles: no hay unidades libres entre el{' '}
       <strong>{formatearCorto(inicio)}</strong> y el{' '}
       <strong>{formatearCorto(fin)}</strong>.{' '}
-      {sugerido ? (
-        <>
-          Rango con cupo estimado del <strong>{formatearCorto(sugerido.inicio)}</strong> al{' '}
-          <strong>{formatearFecha(sugerido.fin)}</strong>.{' '}
-          <button type="button" className="solicitud-enlace" onClick={onUsar}>Usar este rango</button>
-        </>
-      ) : 'No se pudo confirmar otro rango con los datos actuales.'}
+      {mensaje && mensaje !== 'No hay unidades libres de este producto en las fechas solicitadas.' ? `${mensaje} ` : ''}
+      Prueba con otras fechas o un rango más corto.
     </div>
   )
 }
 
-// Estado: error al guardar la solicitud
-function EstadoErrorEnvio() {
+// Estado: el API rechazó o no recibió la solicitud
+function EstadoErrorEnvio({ mensaje }) {
   return (
     <div className="solicitud-aviso solicitud-aviso-rojo" role="alert">
-      No se pudo enviar la solicitud en este navegador. Revisa que el
-      almacenamiento local esté habilitado e inténtalo de nuevo.
+      {mensaje || 'No se pudo enviar la solicitud. Inténtalo de nuevo en unos minutos.'}
     </div>
   )
+}
+
+// Fechas que llegan desde el calendario (?inicio=&devolucion=); si no son válidas se usan las sugeridas.
+function fechasIniciales(params, hoy) {
+  const inicio = params.get('inicio')
+  const devolucion = params.get('devolucion')
+  if (FORMATO_FECHA.test(inicio || '') && FORMATO_FECHA.test(devolucion || '') && inicio >= hoy && devolucion > inicio) {
+    return { inicio, devolucion }
+  }
+  return { inicio: sumarDias(hoy, 1), devolucion: sumarDias(hoy, 3) }
 }
 
 /* ---------- Página ---------- */
 
 function FormularioSolicitud() {
   const { obtenerSesion, obtenerCuenta } = useUsuario()
-  const { obtenerProducto, RECOJO, disponibilidadEquipo, consultarCupoSolicitud, proximoRangoConCupo } = useEquipo()
-  const { totalDeuda, solicitar: registrarSolicitud } = usePrestamo()
+  const { RECOJO, disponibilidadEquipo } = useEquipo()
+  const { solicitar: registrarSolicitud } = usePrestamo()
   const { id } = useParams()
+  const [params] = useSearchParams()
   const navigate = useNavigate()
   const hoy = hoyISO()
+  // GET /productos/:id: duración máxima, condiciones y unidades actuales del equipo
+  const detalle = useProductoDetalle(id)
 
-  const [inicio, setInicio] = useState(sumarDias(hoy, 1))
-  const [devolucion, setDevolucion] = useState(sumarDias(hoy, 3))
+  const [inicio, setInicio] = useState(() => fechasIniciales(params, hoy).inicio)
+  const [devolucion, setDevolucion] = useState(() => fechasIniciales(params, hoy).devolucion)
   const [curso, setCurso] = useState('')
   const [motivo, setMotivo] = useState('')
   const [acepto, setAcepto] = useState(false)
   const [errores, setErrores] = useState({})
-  const [errorEnvio, setErrorEnvio] = useState(false)
+  const [errorEnvio, setErrorEnvio] = useState('')
+  const [sinCupo, setSinCupo] = useState(null) // { inicio, fin, mensaje } de un 409 del API
+  const [enviando, setEnviando] = useState(false)
 
   // Acceso: solo estudiantes con sesión iniciada
   const sesion = obtenerSesion()
@@ -102,14 +114,27 @@ function FormularioSolicitud() {
     return <Error403 />
   }
 
-  const producto = obtenerProducto(id)
+  const producto = detalle.producto
 
   if (!producto) {
-    return <Navigate to="/catalogo" replace />
+    if (!detalle.cargando && !detalle.error) return <Navigate to="/catalogo" replace />
+    return (
+      <>
+        <HeaderEstudiante />
+        <main className="solicitud-main">
+          <h1>Solicitar préstamo</h1>
+          {detalle.cargando
+            ? <p role="status">Cargando equipo…</p>
+            : <EstadoErrorEnvio mensaje={detalle.error} />}
+          <Link to="/catalogo" className="solicitud-cancelar">Volver al catálogo</Link>
+        </main>
+        <FooterEstudiante />
+      </>
+    )
   }
 
-  // Con deuda pendiente no se puede solicitar
-  if (totalDeuda(cuenta.correo) > 0) {
+  // Con deuda pendiente no se puede solicitar (el API también lo impide con un 409)
+  if (cuenta.deuda?.monto > 0) {
     return <Navigate to={`/catalogo/${producto.id}`} replace />
   }
 
@@ -125,17 +150,8 @@ function FormularioSolicitud() {
   const duracionValida = dias !== null && !ordenInvalido
   const excedida = duracionValida && max !== null && dias > max
 
-  const hayCupo = consultarCupoSolicitud(producto.id)
-  const sinDisponibilidad =
-    duracionValida && !hayCupo(inicio, devolucion)
-
-  const sugerido = sinDisponibilidad
-    ? proximoRangoConCupo(
-        hayCupo,
-        inicio,
-        Math.min(DIAS_SUGERIDOS, max ?? DIAS_SUGERIDOS)
-      )
-    : null
+  // El aviso amarillo corresponde a las fechas que el API rechazó; al cambiarlas se vuelve a intentar.
+  const sinDisponibilidad = Boolean(sinCupo && sinCupo.inicio === inicio && sinCupo.fin === devolucion)
 
   let textoDuracion = '—'
   if (duracionValida) {
@@ -164,15 +180,10 @@ function FormularioSolicitud() {
     setErrores({ ...errores, fechas: undefined })
   }
 
-  const usarRangoSugerido = () => {
-    setInicio(sugerido.inicio)
-    setDevolucion(sugerido.fin)
-    setErrores({ ...errores, fechas: undefined })
-  }
-
-  const enviar = (e) => {
+  const enviar = async (e) => {
     e.preventDefault()
-    setErrorEnvio(false)
+    if (enviando) return
+    setErrorEnvio('')
 
     const nuevos = {}
 
@@ -189,30 +200,44 @@ function FormularioSolicitud() {
     }
 
     if (!acepto) nuevos.acepto = 'Debes aceptar las condiciones del préstamo.'
-    if (duracionValida && !sinDisponibilidad && !consultarCupoSolicitud(producto.id)(inicio, devolucion)) {
-      nuevos.fechas = 'El cupo cambió. Revisa las fechas antes de enviar la solicitud.'
-    }
 
     setErrores(nuevos)
 
     // Los avisos rojo y amarillo ya explican por qué no se puede enviar
     if (Object.keys(nuevos).length > 0 || excedida || sinDisponibilidad) return
 
+    setEnviando(true)
     try {
-      registrarSolicitud(cuenta.correo, {
-        equipoId: producto.id,
-        equipo: producto.nombre,
+      // POST /prestamos con el id numérico del producto; el encargado asigna la unidad al aprobar (HU-4).
+      const resultado = await registrarSolicitud({
+        productoId: producto.id,
         inicio,
         devolucion,
-        dias,
         curso,
         motivo: motivo.trim()
       })
 
-      navigate('/estudiante/mis-solicitudes')
+      if (resultado.ok) {
+        navigate('/estudiante/mis-solicitudes', { state: { solicitudEnviada: resultado.solicitud.codigo } })
+        return
+      }
+
+      if (resultado.motivo === 'sin-cupo') {
+        setSinCupo({ inicio, fin: devolucion, mensaje: resultado.mensaje })
+      } else if (resultado.motivo === 'validacion' && Object.keys(resultado.errores).length) {
+        // Errores por campo del API (curso, motivo, productoId...)
+        setErrores({ ...resultado.errores })
+      } else if (resultado.motivo === 'validacion') {
+        // Fechas o duración: el API responde 400 con un mensaje sin campo
+        setErrores({ fechas: resultado.mensaje })
+      } else {
+        setErrorEnvio(resultado.mensaje)
+      }
     } catch (error) {
       console.error('Error al enviar la solicitud:', error)
-      setErrorEnvio(true)
+      setErrorEnvio(error?.message || '')
+    } finally {
+      setEnviando(false)
     }
   }
 
@@ -299,8 +324,7 @@ function FormularioSolicitud() {
               <AvisoSinDisponibilidad
                 inicio={inicio}
                 fin={devolucion}
-                sugerido={sugerido}
-                onUsar={usarRangoSugerido}
+                mensaje={sinCupo.mensaje}
               />
             )}
 
@@ -349,15 +373,15 @@ function FormularioSolicitud() {
               )}
             </div>
 
-            {errorEnvio && <EstadoErrorEnvio />}
+            {errorEnvio !== '' && <EstadoErrorEnvio mensaje={errorEnvio} />}
 
             <div className="solicitud-acciones">
               <Link to={`/catalogo/${producto.id}`} className="solicitud-cancelar">
                 Cancelar
               </Link>
 
-              <button type="submit" className="solicitud-btn">
-                Enviar solicitud
+              <button type="submit" className="solicitud-btn" disabled={enviando}>
+                {enviando ? 'Enviando…' : 'Enviar solicitud'}
               </button>
             </div>
           </form>
@@ -367,7 +391,7 @@ function FormularioSolicitud() {
             <section className="solicitud-card solicitud-equipo">
               <div className="solicitud-equipo-cabecera">
                 <div className="solicitud-miniatura">
-                  <img src={imagenEquipo(producto)} alt={producto.nombre} />
+                  <img src={imagenEquipo(producto)} alt={producto.nombre} onError={(e) => usarRespaldoImagen(e, producto.categoria)} />
                 </div>
                   <strong>{producto.nombre}</strong>
                   <p>

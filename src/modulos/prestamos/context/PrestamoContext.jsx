@@ -1,9 +1,9 @@
 /* eslint-disable react-refresh/only-export-components */
 // Entidad Préstamo: todo su ciclo de vida en un solo contexto.
-//   solicitud → aprobación/rechazo → entrega → renovación → devolución (+ deuda y retraso)
-// Recurso REST previsto: /prestamos (las solicitudes son préstamos en estado "Enviada").
-// Solo importa servicios de la entidad Préstamo.
-import { createContext } from 'react'
+//   solicitud → aprobación/rechazo/reprogramación → entrega → devolución   (API REST: /prestamos)
+// Las lecturas son síncronas sobre la caché de préstamos de la sesión (RegistroPrestamos);
+// las escrituras son async y refrescan la caché. Solo importa servicios de la entidad Préstamo.
+import { createContext, useContext, useEffect } from 'react'
 import * as solicitudes from '../services/Solicitudes'
 import * as aprobaciones from '../services/Aprobaciones'
 import * as prestamos from '../services/Identificacion'
@@ -11,27 +11,44 @@ import * as constancias from '../services/Constancias'
 import * as deudas from '../services/deudas'
 import * as retrasos from '../services/retrasos'
 import { useActualizacion } from '../../../shared/hooks/useActualizacion'
+import { UsuarioContext } from '../../usuarios/context/UsuarioContext'
 
 export const PrestamoContext = createContext(null)
 
 export function PrestamoProvider({ children }) {
   useActualizacion()
+  const sesion = useContext(UsuarioContext)?.usuario ?? null
+  const rol = sesion?.rol ?? null
+  const usuarioId = sesion?.id ?? null
+
+  // Encargado: bandeja completa; estudiante/profesor: sus préstamos; visitante: nada.
+  useEffect(() => {
+    prestamos.asegurarPrestamos(rol)
+  }, [rol, usuarioId])
 
   const valor = {
-    // Solicitudes  → GET /prestamos?estado=...
+    // Carga  → GET /prestamos/bandeja (encargado) | GET /prestamos (estudiante)
+    estadoPrestamos: prestamos.estadoPrestamos,
+    recargarPrestamos: () => prestamos.cargarPrestamos({ rol, forzar: true }),
+
+    // Solicitudes del estudiante (HU-3, async)
+    solicitar: solicitudes.registrarSolicitud, //                POST   /prestamos
+    obtenerMisSolicitudes: solicitudes.obtenerMisSolicitudes, // GET    /prestamos?estado=&page=&limit=
+    retirar: solicitudes.retirarSolicitud, //                    DELETE /prestamos/:id/retirar
+
+    // Solicitudes cargadas (síncronas)
     obtenerTodasLasSolicitudes: solicitudes.obtenerTodasLasSolicitudes,
-    obtenerSolicitudes: solicitudes.obtenerSolicitudes, //       GET /prestamos?correo=
+    obtenerSolicitudes: solicitudes.obtenerSolicitudes,
     ultimaSolicitudProducto: solicitudes.ultimaSolicitudProducto,
     contarSolicitudesPendientes: solicitudes.contarSolicitudesPendientes,
-    solicitar: solicitudes.registrarSolicitud, //                POST   /prestamos
-    retirar: solicitudes.retirarSolicitud, //                    DELETE /prestamos/:codigo (estudiante)
 
-    // Bandeja del encargado
-    aprobar: aprobaciones.aprobarSolicitud, //                   POST /prestamos/:codigo/aprobacion
-    rechazar: aprobaciones.rechazarSolicitud, //                 POST /prestamos/:codigo/rechazo
-    reprogramar: aprobaciones.reprogramarSolicitud, //           POST /prestamos/:codigo/reprogramacion
+    // Bandeja del encargado (HU-4, async)
+    obtenerBandeja: aprobaciones.obtenerBandeja, //              GET /prestamos/bandeja
+    unidadesLibres: aprobaciones.unidadesLibres, //              GET /prestamos/:id/unidades-disponibles
+    aprobar: aprobaciones.aprobarSolicitud, //                   PUT /prestamos/:id/aprobar
+    rechazar: aprobaciones.rechazarSolicitud, //                 PUT /prestamos/:id/rechazar
+    reprogramar: aprobaciones.reprogramarSolicitud, //           PUT /prestamos/:id/reprogramar
     proponerFechas: aprobaciones.proponerFechas,
-    unidadesLibres: aprobaciones.unidadesLibres,
     deudaEstudiante: aprobaciones.deudaEstudiante,
     buscarProducto: aprobaciones.buscarProducto,
     MOTIVOS_RECHAZO: aprobaciones.MOTIVOS_RECHAZO,
@@ -44,32 +61,34 @@ export function PrestamoProvider({ children }) {
     fmt: aprobaciones.fmt,
     soles: aprobaciones.soles,
 
-    // Préstamos  → GET /prestamos/:codigo
+    // Préstamos (HU-4)
     obtenerPrestamos: prestamos.obtenerPrestamos,
     obtenerPrestamo: prestamos.obtenerPrestamo,
     obtenerPrestamoDeSolicitud: prestamos.obtenerPrestamoDeSolicitud,
     contarPrestamosDe: prestamos.contarPrestamosDe,
+    proximaDevolucionDe: prestamos.proximaDevolucionDe,
+    obtenerVigentes: prestamos.obtenerVigentes, //               GET /prestamos/vigentes
+    registrarEntrega: prestamos.registrarEntrega, //             PUT /prestamos/:id/entrega
+    registrarDevolucion: prestamos.registrarDevolucion, //       PUT /prestamos/:id/devolucion
+    // Renovación: fuera de HU-1 a HU-4 (responde que no está disponible)
     limiteRenovacion: prestamos.limiteRenovacion,
     errorRenovacionPrestamo: prestamos.errorRenovacionPrestamo,
-    registrarEntrega: prestamos.registrarEntrega, //             POST /prestamos/:codigo/entrega
-    renovar: prestamos.renovarPrestamo, //                       POST /prestamos/:codigo/renovacion
-    registrarDevolucion: prestamos.registrarDevolucion, //       POST /prestamos/:codigo/devolucion
+    renovar: prestamos.renovarPrestamo,
 
-    // Constancia de entrega  → GET /prestamos/:codigo/constancia
+    // Constancia de entrega  → GET /prestamos/:id/constancia
+    obtenerConstancia: constancias.obtenerConstancia,
     datosConstancia: constancias.datosConstancia,
     constanciaDeSolicitud: constancias.constanciaDeSolicitud,
 
-    // Deudas por retraso  → /prestamos/deudas
+    // Deudas y retrasos: HU-5 (aún locales, fuera de este alcance)
     obtenerDeudas: deudas.obtenerDeudas,
     obtenerDeudasPendientes: deudas.obtenerDeudasPendientes,
     totalDeuda: deudas.totalDeuda,
-    registrarDeuda: deudas.registrarDeuda, //                    POST  /prestamos/:codigo/deuda
-    pagarDeuda: deudas.pagarDeuda, //                            PATCH /prestamos/:codigo/deuda
-
-    // Retrasos  → /prestamos/retrasos
+    registrarDeuda: deudas.registrarDeuda,
+    pagarDeuda: deudas.pagarDeuda,
     obtenerRetrasos: retrasos.obtenerRetrasos,
     contarRetrasos: retrasos.contarRetrasos,
-    registrarRetraso: retrasos.registrarRetraso //               POST /prestamos/:codigo/retraso
+    registrarRetraso: retrasos.registrarRetraso
   }
 
   return <PrestamoContext.Provider value={valor}>{children}</PrestamoContext.Provider>

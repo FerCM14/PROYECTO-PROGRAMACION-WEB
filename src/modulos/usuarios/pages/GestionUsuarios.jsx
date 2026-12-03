@@ -21,7 +21,8 @@ function claseEstado(usuario) {
 
 export default function GestionUsuarios() {
   const { usuariosConResumen } = useReportes()
-  const { bloquearCuenta, desbloquearCuenta } = useUsuario()
+  const { bloquearCuenta, desbloquearCuenta, obtenerEncargadosPendientes, aprobarEncargado } = useUsuario()
+  const [aprobando, setAprobando] = useState(null)
   useActualizacion()
   const [, actualizar] = useState(0)
   const [busqueda, setBusqueda] = useState('')
@@ -43,6 +44,23 @@ export default function GestionUsuarios() {
   const actual = Math.min(pagina, paginas)
   const visibles = filtrados.slice((actual - 1) * POR_PAGINA, actual * POR_PAGINA)
   const carreras = [...new Set(usuarios.map((u) => u.carrera).filter(Boolean))]
+  const pendientes = obtenerEncargadosPendientes()
+  const NO_DISPONIBLE = 'El bloqueo de cuentas no está disponible en esta versión (fuera de HU-1 a HU-4).'
+
+  // HU-1: PUT /usuarios/:id/aprobar
+  async function aprobar(encargado) {
+    setAprobando(encargado.id)
+    try {
+      const resultado = await aprobarEncargado(encargado.id)
+      setMensaje(resultado.ok
+        ? { texto: `Encargado ${encargado.nombres} ${encargado.apellidos} aprobado. Ya puede iniciar sesión.` }
+        : { error: true, texto: resultado.mensaje || 'No se pudo aprobar al encargado.' })
+    } catch (error) {
+      setMensaje({ error: true, texto: error?.message || 'No se pudo aprobar al encargado.' })
+    } finally {
+      setAprobando(null)
+    }
+  }
 
   function bloquear(e) {
     e.preventDefault()
@@ -52,7 +70,7 @@ export default function GestionUsuarios() {
         error: true,
         texto: resultado.motivo === 'prestamo-pendiente'
           ? 'No pudimos bloquear la cuenta: la estudiante tiene un préstamo entregado sin devolver. Registra primero la devolución.'
-          : 'No se pudo bloquear la cuenta.'
+          : resultado.motivo === 'no-disponible' ? NO_DISPONIBLE : 'No se pudo bloquear la cuenta.'
       })
       setModal(null)
       return
@@ -66,7 +84,7 @@ export default function GestionUsuarios() {
     const resultado = desbloquearCuenta(u.correo)
     setMensaje({
       error: !resultado.ok,
-      texto: resultado.ok ? 'Cuenta desbloqueada. Estado: Habilitado.' : 'No se pudo desbloquear la cuenta.'
+      texto: resultado.ok ? 'Cuenta desbloqueada. Estado: Habilitado.' : resultado.motivo === 'no-disponible' ? NO_DISPONIBLE : 'No se pudo desbloquear la cuenta.'
     })
     actualizar((v) => v + 1)
   }
@@ -123,6 +141,41 @@ export default function GestionUsuarios() {
             <p role={mensaje.error ? 'alert' : 'status'} className={`gu-aviso ${mensaje.error ? 'gu-error' : ''}`}>
               {mensaje.texto}
             </p>
+          )}
+
+          {pendientes.length > 0 && (
+            <section className="gu-tabla" aria-labelledby="gu-pendientes">
+              <h2 id="gu-pendientes">Encargados pendientes de aprobación ({pendientes.length})</h2>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Encargado</th>
+                    <th>Almacén</th>
+                    <th>Anexo</th>
+                    <th>Acción</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pendientes.map((e) => (
+                    <tr key={e.id}>
+                      <td>
+                        <strong>{e.nombres} {e.apellidos}</strong>
+                        <small>{e.correo}</small>
+                      </td>
+                      <td>{e.almacen || '—'}</td>
+                      <td>{e.anexo || '—'}</td>
+                      <td>
+                        <div className="gu-acciones">
+                          <button type="button" onClick={() => aprobar(e)} disabled={aprobando === e.id}>
+                            {aprobando === e.id ? 'Aprobando...' : 'Aprobar'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
           )}
 
           <div className="gu-tabla">

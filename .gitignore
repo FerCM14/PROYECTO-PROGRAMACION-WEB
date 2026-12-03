@@ -26,3 +26,8 @@ dist-ssr
 # Respaldos y archivos temporales locales
 .respaldo-local/
 tmp/
+
+# Variables de entorno (la plantilla .env.example sí se sube)
+.env
+.env.*
+!.env.example

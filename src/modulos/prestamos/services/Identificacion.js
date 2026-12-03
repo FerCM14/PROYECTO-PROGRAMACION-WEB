@@ -1,222 +1,147 @@
-import { operarHu4, leerListaHu4 } from '../../../shared/utils/OperacionHu4'
-// TODO(API): cruce con otra entidad: registrar la entrega comprueba el cupo del equipo; lo validará el servidor en POST /prestamos/:id/entrega.
-import { unidadesDisponiblesEnRango } from '../../equipos/services/CupoEquipo'
-import { datosConstancia } from './Constancias'
-// TODO(API): cruce con otra entidad: la entrega guarda los datos del estudiante en la constancia; lo hará el servidor en POST /prestamos/:id/entrega.
-import { obtenerCuenta } from '../../usuarios/services/cuentas'
-import { guardarDato } from '../../../shared/utils/almacenamiento'
-// TODO(API): cruce con otra entidad: entregar/devolver cambia el estado de la unidad; lo hará el servidor en la misma transacción del préstamo.
-import { cambiarEstadoUnidad, obtenerProducto } from '../../equipos/services/Producto'
-import { diferenciaDias, formatearFecha, hoyISO } from '../../../shared/utils/fechas.js'
 // src/modulos/prestamos/services/Identificacion.js
-// Préstamos guardados en localStorage. Se crean al aprobar una solicitud
-// (modal "Aprobar solicitud") y se completan al registrar la entrega.
-//
-// Forma de un préstamo:
-// {
-//   codigo: 'PRE-2026-0001',
-//   solicitud: 'SOL-0003',        // código de la solicitud aprobada
-//   correo, productoId, equipo,   // estudiante y equipo
-//   unidad: 'INV-OSC-0042',
-//   desde: 'AAAA-MM-DD',          // fecha de entrega designada en la solicitud
-//   hasta: 'AAAA-MM-DD',          // devolución pactada
-//   estado: 'Pendiente de entrega' | 'Entregado' | 'Devuelto',
-//   aprobadoEn: ISO,
-//   entrega: null | { fechaEntrega, accesorios: [{ nombre, entregado }], observaciones },
-//   devolucion: null | { fechaRetorno, estadoRetorno, accesoriosFaltantes, descripcion, fotos, diasRetraso, penalidad, registradoEn }
-// }
+// HU-4 · Préstamos contra el API REST (/prestamos). Ya no se guardan en localStorage.
+// Un préstamo es la misma solicitud desde que se aprueba (código PRE-AAAA-NNNN y unidad asignada):
+//   Aprobada (aprobado) → Entregada (activo) → Devuelta (devuelto)
+//   Registrar entrega  → PUT /prestamos/:id/entrega    { fechaEntrega ISO, accesoriosEntregados, observacionesEntrega }
+//   Préstamos vigentes → GET /prestamos/vigentes?q&vencimiento&page&limit  → { data, resumen, meta }
+//   Devolución básica  → PUT /prestamos/:id/devolucion { fechaDevolucionReal? }
+// El cambio de la unidad a "Prestada" (al entregar) y a "Disponible" (al devolver) lo hace el API en la misma transacción.
+import { apiGet, apiPut, ErrorApi } from '../../../shared/api'
+import { prestamoDesdeApi, registros, buscarRegistro, refrescarRegistro } from './RegistroPrestamos'
+// Cruce con Equipo: al entregar o devolver cambia el estado de la unidad; se recarga el producto para verlo.
+import { cargarProducto } from '../../equipos/services/Producto'
+import { hoyISO } from '../../../shared/utils/fechas.js'
 
-const CLAVE = 'prestamos'
-const CLAVE_SOLICITUDES = 'solicitudes'
+export { cargarPrestamos, asegurarPrestamos, estadoPrestamos, limpiarPrestamos } from './RegistroPrestamos'
 
-function leer() {
-  try {
-    const datos = JSON.parse(localStorage.getItem(CLAVE))
-    return Array.isArray(datos) ? datos : []
-  } catch {
-    return []
-  }
-}
+const ES_PRESTAMO = ['aprobado', 'activo', 'devuelto']
 
-function guardar(lista) {
-  guardarDato(CLAVE, JSON.stringify(lista))
-}
+/* ---------- Consultas (síncronas, sobre la caché) ---------- */
 
-// PRE-AAAA-NNNN, correlativo sobre todos los préstamos
-function generarCodigo(todos) {
-  const anio = new Date().getFullYear()
-  const numeros = todos.map((p) => parseInt(String(p.codigo).split('-').pop(), 10) || 0)
-  const siguiente = Math.max(0, ...numeros) + 1
-  return `PRE-${anio}-${String(siguiente).padStart(4, '0')}`
-}
-
+// Préstamos con unidad asignada: aprobados (pendientes de entrega), entregados y devueltos.
 export function obtenerPrestamos() {
-  return leer()
+  return registros().filter((p) => ES_PRESTAMO.includes(p.estadoApi))
+}
+
+// Por id numérico o por código (PRE-2026-0001).
+export function obtenerPrestamo(clave) {
+  const p = buscarRegistro(clave)
+  return p && ES_PRESTAMO.includes(p.estadoApi) ? p : null
+}
+
+// La solicitud y el préstamo son el mismo registro: se busca por id o código de la solicitud.
+export function obtenerPrestamoDeSolicitud(clave) {
+  return obtenerPrestamo(clave)
 }
 
 // Préstamos que el estudiante ya recibió (entregados o devueltos).
-// Los "Pendiente de entrega" aún no cuentan: el equipo no salió del almacén.
 export function contarPrestamosDe(correo) {
   const buscado = String(correo || '').trim().toLowerCase()
-  return leer().filter((p) =>
-    String(p.correo || '').trim().toLowerCase() === buscado &&
-    (p.estado === 'Entregado' || p.estado === 'Devuelto')
-  ).length
+  return registros().filter((p) => p.correo.toLowerCase() === buscado && ['activo', 'devuelto'].includes(p.estadoApi)).length
 }
 
-export function obtenerPrestamo(codigo) {
-  return leer().find((p) => p.codigo === codigo) || null
+// Próxima devolución pactada entre los préstamos entregados de un producto (o de sus unidades).
+export function proximaDevolucionDe(producto, hoy = hoyISO()) {
+  if (!producto) return undefined
+  const codigos = new Set((producto.unidades || []).map((u) => u.codigo))
+  const fechas = registros()
+    .filter((p) => p.estadoApi === 'activo' && (p.productoId === producto.id || codigos.has(p.unidad)) && p.hasta >= hoy)
+    .map((p) => p.hasta)
+    .sort()
+  return fechas[0]
 }
 
-export function obtenerPrestamoDeSolicitud(codigoSolicitud) {
-  return leer().find((p) => p.solicitud === codigoSolicitud) || null
+/* ---------- Errores del API → resultado para la vista ---------- */
+
+function resultadoDeError(error) {
+  if (!(error instanceof ErrorApi) || error.status === 0 || error.status >= 500) throw error
+  return { ok: false, motivo: error.message, status: error.status, errores: error.errores || {} }
 }
 
-// Crea el préstamo de una solicitud aprobada. Si ya tenía uno, lo devuelve.
-export function crearPrestamo({ solicitud, correo, productoId = null, equipo = '', unidad, desde, hasta }) {
-  const todos = leer()
-  const existente = todos.find((p) => p.solicitud === solicitud)
+async function recargarProducto(prestamo) {
+  if (prestamo?.productoId) await cargarProducto(prestamo.productoId).catch(() => null)
+}
 
-  if (existente) {
-    return { ok: true, prestamo: existente, existente: true }
+/* ---------- Registrar entrega (PUT /prestamos/:id/entrega) ---------- */
+
+// "AAAA-MM-DDTHH:mm" (input datetime-local, hora del navegador) → ISO con zona, como exige el API.
+export function fechaHoraIso(valor) {
+  if (typeof valor !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(valor)) return null
+  const fecha = new Date(valor)
+  return Number.isFinite(fecha.getTime()) ? fecha.toISOString() : null
+}
+
+// datos: { fechaEntrega: 'AAAA-MM-DDTHH:mm', accesorios: [{ nombre, entregado }], observaciones }
+// Resultado: { ok: true, prestamo } | { ok: false, motivo, errores }
+export async function registrarEntrega(id, { fechaEntrega, accesorios = [], observaciones = '' }) {
+  const fecha = fechaHoraIso(fechaEntrega)
+  if (!fecha) return { ok: false, motivo: 'Indica una fecha y hora de entrega válidas.', errores: { fechaEntrega: 'Fecha inválida.' } }
+  if (!Array.isArray(accesorios) || accesorios.some((a) => !a || typeof a.nombre !== 'string' || typeof a.entregado !== 'boolean')) {
+    return { ok: false, motivo: 'Revisa los accesorios entregados.' }
   }
-
-  const prestamo = {
-    codigo: generarCodigo(todos),
-    solicitud,
-    correo,
-    productoId,
-    equipo,
-    unidad,
-    desde,
-    hasta,
-    estado: 'Pendiente de entrega',
-    aprobadoEn: new Date().toISOString(),
-    entrega: null
-  }
-
-  guardar([...todos, prestamo])
-  return { ok: true, prestamo }
-}
-
-// Registra la entrega: guarda accesorios, fecha y observaciones, y marca la solicitud como "Entregada"
-export function registrarEntrega(codigo, { fechaEntrega, accesorios, observaciones = '' }) {
-  return operarHu4(['prestamos', 'solicitudes', 'inventario-estados'], () => {
-    const todos = leerListaHu4(CLAVE)
-    const indice = todos.findIndex((p) => p.codigo === codigo)
-    const actual = todos[indice]
-    if (!actual || actual.estado !== 'Pendiente de entrega' || actual.entrega) {
-      throw new Error('El préstamo ya fue entregado, devuelto o no existe.')
-    }
-    const solicitudes = leerListaHu4(CLAVE_SOLICITUDES)
-    const solicitud = solicitudes.find((s) => s.codigo === actual.solicitud)
-    if (!solicitud || solicitud.estado !== 'Aprobada' || solicitud.unidad !== actual.unidad ||
-      solicitud.correo !== actual.correo || (solicitud.prestamo && solicitud.prestamo !== codigo)) {
-      throw new Error('La solicitud ya no está aprobada para esta unidad y préstamo.')
-    }
-    const producto = obtenerProducto(actual.productoId)
-    const unidad = producto?.unidades.find((u) => u.codigo === actual.unidad)
-    if (!unidad || unidad.estado !== 'Disponible') throw new Error('La unidad ya no está disponible para entregar.')
-    const dia = String(fechaEntrega || '').slice(0, 10)
-    if (!/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(fechaEntrega || '') ||
-      formatearFecha(dia) === '—' || dia < actual.desde || dia > actual.hasta || dia > hoyISO() || new Date(fechaEntrega) > new Date()) {
-      throw new Error('La fecha de entrega debe ser válida, estar en el rango aprobado y no ser futura.')
-    }
-    const compromisos = todos.filter((p) => p.codigo !== codigo && ['Entregado', 'Pendiente de entrega'].includes(p.estado) &&
-      (Number(p.productoId) === producto.id || producto.unidades.some((u) => u.codigo === p.unidad)))
-    if (!unidadesDisponiblesEnRango(producto, compromisos, [], actual.desde, actual.hasta).some((u) => u.codigo === unidad.codigo)) {
-      throw new Error('La unidad tiene otro préstamo que impide esta entrega.')
-    }
-    if (!Array.isArray(accesorios) || accesorios.some((a) => !a || typeof a.nombre !== 'string' || typeof a.entregado !== 'boolean')) {
-      throw new Error('Revisa los accesorios entregados.')
-    }
-    const prestamo = { ...actual, estado: 'Entregado', entrega: {
-      fechaEntrega, accesorios: accesorios.map((a) => ({ nombre: a.nombre, entregado: a.entregado })),
-      observaciones: String(observaciones).trim()
-    } }
-    prestamo.entrega.constancia = datosConstancia(prestamo, solicitud, obtenerCuenta(actual.correo), producto)
-    const cambio = cambiarEstadoUnidad(actual.unidad, 'Prestada')
-    if (!cambio.ok) throw new Error('No se pudo actualizar el estado de la unidad. La entrega no fue registrada.')
-    todos[indice] = prestamo
-    localStorage.setItem(CLAVE, JSON.stringify(todos))
-    localStorage.setItem(CLAVE_SOLICITUDES, JSON.stringify(solicitudes.map((s) =>
-      s.codigo === solicitud.codigo ? { ...s, estado: 'Entregada' } : s)))
-    return { ok: true, prestamo }
-  })
-}
-
-export function limiteRenovacion(prestamo) {
-  const producto = obtenerProducto(prestamo?.productoId)
-  if (producto?.renovable !== true) return null
-  return Math.min(10, producto.duracionMax ?? 10)
-}
-
-export function errorRenovacionPrestamo(prestamo, nuevaFecha, hoy = hoyISO()) {
-  if (prestamo?.estado !== 'Entregado') return 'Solo se puede renovar un préstamo que está en curso.'
-  const limite = limiteRenovacion(prestamo)
-  if (limite === null) return 'Las condiciones de este equipo no permiten renovar el préstamo.'
-  if (prestamo.hasta < hoy) return 'El préstamo ya venció. Registra la devolución.'
-  if (formatearFecha(nuevaFecha) === '—' || nuevaFecha <= prestamo.hasta) {
-    return 'La nueva fecha debe ser válida y posterior al vencimiento actual.'
-  }
-  const total = diferenciaDias(prestamo.desde, nuevaFecha)
-  if (!Number.isFinite(total) || total > limite) return `La duración total no puede superar ${limite} días.`
-  return ''
-}
-
-// Renovar: extiende la devolución pactada
-export function renovarPrestamo(codigo, nuevaFecha) {
-  const todos = leer()
-  const indice = todos.findIndex((p) => p.codigo === codigo)
-
-  if (indice === -1) {
-    return { ok: false, motivo: 'no-encontrado' }
-  }
-
-  const mensaje = errorRenovacionPrestamo(todos[indice], nuevaFecha)
-  if (mensaje) return { ok: false, motivo: 'renovacion-no-permitida', mensaje }
-
-  const prestamo = {
-    ...todos[indice],
-    hasta: nuevaFecha,
-    renovaciones: (todos[indice].renovaciones || 0) + 1
-  }
-
-  todos[indice] = prestamo
-  guardar(todos)
-  return { ok: true, prestamo }
-}
-
-// Devolución: cierra el préstamo y marca la solicitud como "Devuelta"
-export function registrarDevolucion(codigo, datos) {
-  const todos = leer()
-  const indice = todos.findIndex((p) => p.codigo === codigo)
-
-  if (indice === -1) {
-    return { ok: false, motivo: 'no-encontrado' }
-  }
-
-  const prestamo = {
-    ...todos[indice],
-    estado: 'Devuelto',
-    devolucion: { ...datos, registradoEn: new Date().toISOString() }
-  }
-
-  todos[indice] = prestamo
-  guardar(todos)
-  cambiarEstadoUnidad(prestamo.unidad, prestamo.estado === 'Entregado' ? 'Prestada' : 'Disponible')
-
+  const cuerpo = { fechaEntrega: fecha, accesoriosEntregados: accesorios.map((a) => ({ nombre: a.nombre, entregado: a.entregado })) }
+  const nota = String(observaciones || '').trim()
+  if (nota) cuerpo.observacionesEntrega = nota
   try {
-    const solicitudes = JSON.parse(localStorage.getItem(CLAVE_SOLICITUDES)) || []
-    guardarDato(
-      CLAVE_SOLICITUDES,
-      JSON.stringify(
-        solicitudes.map((s) => (s.codigo === prestamo.solicitud ? { ...s, estado: 'Devuelta' } : s))
-      )
-    )
-  } catch {
-    /* sin acceso a localStorage */
+    const respuesta = await apiPut(`/prestamos/${Number(id)}/entrega`, cuerpo)
+    const prestamo = (await refrescarRegistro(id, respuesta)) || prestamoDesdeApi(respuesta)
+    await recargarProducto(prestamo) // la unidad pasó a "Prestada" en el API
+    return { ok: true, prestamo }
+  } catch (error) {
+    const resultado = resultadoDeError(error)
+    if ([404, 409].includes(resultado.status)) await refrescarRegistro(id)
+    return resultado
   }
+}
 
-  return { ok: true, prestamo }
+/* ---------- Préstamos vigentes (GET /prestamos/vigentes) ---------- */
+
+// vencimiento: 'todos' | 'vencidos' | 'hoy' | 'proximos'. Trae todas las páginas (limit 50).
+// Resultado: { prestamos, resumen: { total, vencidos, hoy, proximos, sinFecha } }
+export async function obtenerVigentes({ q = '', vencimiento = 'todos' } = {}) {
+  const prestamos = []
+  let resumen = { total: 0, vencidos: 0, hoy: 0, proximos: 0, sinFecha: 0 }
+  for (let page = 1; ; page += 1) {
+    const r = await apiGet('/prestamos/vigentes', { q: q.trim() || undefined, vencimiento: vencimiento === 'todos' ? undefined : vencimiento, page, limit: 50 })
+    prestamos.push(...(r?.data || []).map(prestamoDesdeApi))
+    resumen = r?.resumen || resumen
+    if (page >= (r?.meta?.totalPages || 1)) break
+  }
+  return { prestamos, resumen }
+}
+
+/* ---------- Devolución básica (PUT /prestamos/:id/devolucion) ---------- */
+
+// datos.fechaRetorno: 'AAAA-MM-DD' (opcional). Hoy o vacío → el API usa la hora actual.
+// Un día anterior se envía a las 23:59 de Lima (no puede ser futura ni anterior a la entrega).
+// Daños, penalidades y derivación a mantenimiento quedan fuera de HU-4.
+export async function registrarDevolucion(id, datos = {}) {
+  const dia = String(datos.fechaRetorno || '').slice(0, 10)
+  const cuerpo = dia && dia < hoyISO() ? { fechaDevolucionReal: `${dia}T23:59:00-05:00` } : {}
+  try {
+    const respuesta = await apiPut(`/prestamos/${Number(id)}/devolucion`, cuerpo)
+    const prestamo = (await refrescarRegistro(id, respuesta)) || prestamoDesdeApi(respuesta)
+    await recargarProducto(prestamo) // la unidad volvió a "Disponible" en el API
+    return { ok: true, prestamo }
+  } catch (error) {
+    const resultado = resultadoDeError(error)
+    if ([404, 409].includes(resultado.status)) await refrescarRegistro(id)
+    return resultado
+  }
+}
+
+/* ---------- Renovación: fuera de HU-1 a HU-4 ---------- */
+// El API no expone renovación en este alcance; la vista muestra el motivo y no escribe nada.
+const SIN_RENOVACION = 'La renovación de préstamos no está disponible en esta versión.'
+
+export function limiteRenovacion() {
+  return null
+}
+
+export function errorRenovacionPrestamo() {
+  return SIN_RENOVACION
+}
+
+export async function renovarPrestamo() {
+  return { ok: false, motivo: 'renovacion-no-disponible', mensaje: SIN_RENOVACION }
 }

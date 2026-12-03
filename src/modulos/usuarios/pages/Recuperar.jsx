@@ -5,15 +5,17 @@ import HeaderVisitante from '../../../layout/Header/Header-Visitante'
 import FooterEstudiante from '../../../layout/Footer/Footer-Estudiante'
 import { useUsuario } from '../hooks/useUsuario'
 
+// HU-1 · Recuperación con código temporal del API:
+// 1) POST /auth/recuperar → 2) ingresar el código de 6 dígitos → 3) POST /auth/recuperar/confirmar.
+// El API responde igual exista o no la cuenta (no revela qué correos están registrados).
+// Sin servicio de correo, en desarrollo el API devuelve el código (codigoDesarrollo) y se muestra aquí.
+
 const DOMINIO = '@aloe.ulima.edu.pe'
 const REGEX_CORREO = /^[^\s@]+@(?:aloe\.)?ulima\.edu\.pe$/i
+const REGEX_CODIGO = /^\d{6}$/
 
-// Segundos que el usuario debe esperar para poder reenviar el enlace
+// Segundos que el usuario debe esperar para poder pedir otro código
 const ESPERA_REENVIO = 45
-
-// Simulación: segundos hasta que "llega la señal" (el usuario abre el enlace
-// del correo) y se pasa al paso 3
-const SEGUNDOS_HASTA_ENLACE = 6
 
 const PASOS = [1, 2, 3]
 
@@ -78,21 +80,16 @@ function Pasos({ actual }) {
 
 /* ---------- Estados implementados como funciones ---------- */
 
-// Paso 1: el correo no está registrado
-function EstadoNoRegistrado({ onRegistro }) {
+function EstadoAlerta({ mensaje }) {
   return (
     <div className="recuperar-alerta" role="alert">
-      No encontramos una cuenta registrada con ese correo. Revísalo o{' '}
-      <button type="button" className="recuperar-enlace-alerta" onClick={onRegistro}>
-        crea una cuenta
-      </button>
-      .
+      {mensaje}
     </div>
   )
 }
 
-// Paso 2: confirmación de envío (mensaje en la misma pantalla)
-function EstadoEnvio({ correo, segundos, onReenviar }) {
+// Paso 2: aviso de envío + reenvío con cuenta regresiva
+function EstadoEnvio({ correo, segundos, onReenviar, enviando }) {
   return (
     <div className="recuperar-envio">
       <div className="recuperar-envio-icono">
@@ -112,18 +109,19 @@ function EstadoEnvio({ correo, segundos, onReenviar }) {
         </svg>
       </div>
 
-      <h2>Revisa tu correo</h2>
+      <h2>Ingresa tu código</h2>
 
       <p>
-        Enviamos el enlace a <span className="recuperar-mono">{correo}</span>.{' '}
+        Si <span className="recuperar-mono">{correo}</span> está registrado, se generó un
+        código de 6 dígitos válido por 15 minutos.{' '}
         {segundos > 0 ? (
           <>
-            Podrás reenviarlo en{' '}
+            Podrás pedir otro en{' '}
             <span className="recuperar-mono">{formatearTiempo(segundos)}</span>.
           </>
         ) : (
-          <button type="button" className="recuperar-enlace" onClick={onReenviar}>
-            Reenviar enlace
+          <button type="button" className="recuperar-enlace" onClick={onReenviar} disabled={enviando}>
+            Pedir otro código
           </button>
         )}
       </p>
@@ -150,15 +148,6 @@ function EstadoSeguridad({ contrasena }) {
   )
 }
 
-// Paso 3: error al guardar
-function EstadoErrorGuardado() {
-  return (
-    <div className="recuperar-alerta" role="alert">
-      No se pudo actualizar la contraseña. Inténtalo de nuevo.
-    </div>
-  )
-}
-
 // Paso 3: contraseña actualizada
 function EstadoGuardada({ onLogin }) {
   return (
@@ -179,23 +168,27 @@ function EstadoGuardada({ onLogin }) {
 /* ---------- Página ---------- */
 
 function RecuperarContrasena() {
-  const { existeCorreo, restablecerContrasena: actualizarContrasena } = useUsuario()
+  const { solicitarRecuperacion, confirmarRecuperacion } = useUsuario()
   const navigate = useNavigate()
 
   const [paso, setPaso] = useState(1)
   const [correo, setCorreo] = useState('')
   const [errorCorreo, setErrorCorreo] = useState('')
-  const [noRegistrado, setNoRegistrado] = useState(false)
+  const [enviando, setEnviando] = useState(false)
+  const [alerta, setAlerta] = useState('')
 
   const [segundos, setSegundos] = useState(ESPERA_REENVIO)
   const [envios, setEnvios] = useState(0)
+  const [codigoDesarrollo, setCodigoDesarrollo] = useState('')
+
+  const [codigo, setCodigo] = useState('')
+  const [errorCodigo, setErrorCodigo] = useState('')
 
   const [contrasena, setContrasena] = useState('')
   const [errorContrasena, setErrorContrasena] = useState('')
-  const [falloGuardado, setFalloGuardado] = useState(false)
   const [guardada, setGuardada] = useState(false)
 
-  // Paso 2: cuenta regresiva para poder reenviar el enlace
+  // Paso 2: cuenta regresiva para poder pedir otro código
   useEffect(() => {
     if (paso !== 2) return
 
@@ -206,17 +199,6 @@ function RecuperarContrasena() {
     return () => clearInterval(intervalo)
   }, [paso, envios])
 
-  // Paso 2: simula la llegada de la señal y pasa al paso 3
-  useEffect(() => {
-    if (paso !== 2) return
-
-    const temporizador = setTimeout(
-      () => setPaso(3),
-      SEGUNDOS_HASTA_ENLACE * 1000
-    )
-    return () => clearTimeout(temporizador)
-  }, [paso, envios])
-
   // Paso 3: tras guardar, lleva al login
   useEffect(() => {
     if (!guardada) return
@@ -225,22 +207,36 @@ function RecuperarContrasena() {
     return () => clearTimeout(temporizador)
   }, [guardada, navigate])
 
-  const iniciarEnvio = () => {
-    setSegundos(ESPERA_REENVIO)
-    setEnvios((n) => n + 1)
-    setPaso(2)
+  // POST /auth/recuperar (también para "Pedir otro código")
+  const pedirCodigo = async (destino) => {
+    setEnviando(true)
+    setAlerta('')
+    try {
+      const respuesta = await solicitarRecuperacion(destino)
+      setCodigoDesarrollo(respuesta.codigoDesarrollo)
+      setCodigo('')
+      setErrorCodigo('')
+      setSegundos(ESPERA_REENVIO)
+      setEnvios((n) => n + 1)
+      setPaso(2)
+    } catch (error) {
+      setAlerta(error?.errores?.correo || error?.message || 'No se pudo generar el código. Inténtalo de nuevo.')
+    } finally {
+      setEnviando(false)
+    }
   }
 
   const manejarCorreo = (e) => {
     setCorreo(e.target.value)
     setErrorCorreo('')
-    setNoRegistrado(false)
+    setAlerta('')
   }
 
-  const enviarEnlace = (e) => {
+  const enviarCorreo = (e) => {
     e.preventDefault()
+    if (enviando) return
 
-  const limpio = correo.trim().toLowerCase()
+    const limpio = correo.trim().toLowerCase()
 
     if (!limpio) {
       setErrorCorreo('Ingresa tu correo institucional.')
@@ -252,48 +248,56 @@ function RecuperarContrasena() {
       return
     }
 
-  let registrado = false
-    try {
-      registrado = existeCorreo(limpio)
-    }   catch (error) {
-      console.error('Error al leer las cuentas:', error)
-    }
+    setCorreo(limpio)
+    pedirCodigo(limpio)
+  }
 
-    if (!registrado) {
-      setNoRegistrado(true)
+  const continuarConCodigo = (e) => {
+    e.preventDefault()
+    if (!REGEX_CODIGO.test(codigo.trim())) {
+      setErrorCodigo('El código tiene 6 dígitos.')
       return
     }
-
-    setCorreo(limpio)
-    iniciarEnvio()
+    setAlerta('')
+    setPaso(3)
   }
 
   const manejarContrasena = (e) => {
     setContrasena(e.target.value)
     setErrorContrasena('')
-    setFalloGuardado(false)
+    setAlerta('')
   }
 
-  const guardarContrasena = (e) => {
+  // POST /auth/recuperar/confirmar
+  const guardarContrasena = async (e) => {
     e.preventDefault()
+    if (enviando) return
 
     if (!cumpleRequisitos(contrasena)) {
       setErrorContrasena('Mínimo 8 caracteres, una mayúscula y un número.')
       return
     }
 
+    setEnviando(true)
     try {
-      const respuesta = actualizarContrasena(correo, contrasena)
+      const respuesta = await confirmarRecuperacion(correo, codigo, contrasena)
 
-      if (!respuesta.ok) {
-        setFalloGuardado(true)
-        return
+      if (respuesta.ok) {
+        setGuardada(true)
+      } else if (respuesta.errores?.codigo) {
+        // Código inválido, vencido o sin intentos: se vuelve a pedir el código.
+        setErrorCodigo(respuesta.errores.codigo)
+        setPaso(2)
+      } else if (respuesta.errores?.nueva) {
+        setErrorContrasena(respuesta.errores.nueva)
+      } else {
+        setAlerta(respuesta.mensaje || 'No se pudo actualizar la contraseña. Inténtalo de nuevo.')
       }
-
-      setGuardada(true)
     } catch (error) {
       console.error('Error al guardar la contraseña:', error)
-      setFalloGuardado(true)
+      setAlerta(error?.message || 'No se pudo actualizar la contraseña. Inténtalo de nuevo.')
+    } finally {
+      setEnviando(false)
     }
   }
 
@@ -306,16 +310,14 @@ function RecuperarContrasena() {
           <Pasos actual={paso} />
 
           {paso === 1 && (
-            <form onSubmit={enviarEnlace} noValidate>
+            <form onSubmit={enviarCorreo} noValidate>
               <h1>Recupera tu acceso</h1>
               <p className="recuperar-subtitulo">
-                Te enviaremos un enlace para crear una contraseña nueva. El
-                enlace expira en 60 minutos.
+                Te daremos un código de 6 dígitos para crear una contraseña nueva.
+                El código expira en 15 minutos.
               </p>
 
-              {noRegistrado && (
-                <EstadoNoRegistrado onRegistro={() => navigate('/register')} />
-              )}
+              {alerta && <EstadoAlerta mensaje={alerta} />}
 
               <div className="recuperar-campo">
                 <label htmlFor="correo">Correo institucional</label>
@@ -327,13 +329,14 @@ function RecuperarContrasena() {
                   placeholder={`nombre${DOMINIO}`}
                   value={correo}
                   onChange={manejarCorreo}
+                  disabled={enviando}
                   className={errorCorreo ? 'recuperar-input-error' : ''}
                 />
                 {errorCorreo && <p className="recuperar-error">{errorCorreo}</p>}
               </div>
 
-              <button type="submit" className="recuperar-btn">
-                Enviar enlace
+              <button type="submit" className="recuperar-btn" disabled={enviando}>
+                {enviando ? 'Enviando...' : 'Pedir código'}
               </button>
 
               <p className="recuperar-pie">
@@ -349,11 +352,43 @@ function RecuperarContrasena() {
           )}
 
           {paso === 2 && (
-            <EstadoEnvio
-              correo={correo}
-              segundos={segundos}
-              onReenviar={iniciarEnvio}
-            />
+            <form onSubmit={continuarConCodigo} noValidate>
+              <EstadoEnvio
+                correo={correo}
+                segundos={segundos}
+                enviando={enviando}
+                onReenviar={() => pedirCodigo(correo)}
+              />
+
+              {alerta && <EstadoAlerta mensaje={alerta} />}
+
+              {codigoDesarrollo && (
+                <p className="recuperar-ayuda" role="note">
+                  Modo desarrollo (sin servicio de correo): tu código es{' '}
+                  <span className="recuperar-mono">{codigoDesarrollo}</span>
+                </p>
+              )}
+
+              <div className="recuperar-campo">
+                <label htmlFor="codigo">Código de verificación</label>
+                <input
+                  id="codigo"
+                  name="codigo"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  value={codigo}
+                  onChange={(e) => { setCodigo(e.target.value.replace(/\D/g, '')); setErrorCodigo('') }}
+                  className={errorCodigo ? 'recuperar-input-error' : ''}
+                />
+                {errorCodigo && <p className="recuperar-error">{errorCodigo}</p>}
+              </div>
+
+              <button type="submit" className="recuperar-btn">
+                Continuar
+              </button>
+            </form>
           )}
 
           {paso === 3 && !guardada && (
@@ -363,7 +398,7 @@ function RecuperarContrasena() {
                 Elige una contraseña segura para tu cuenta.
               </p>
 
-              {falloGuardado && <EstadoErrorGuardado />}
+              {alerta && <EstadoAlerta mensaje={alerta} />}
 
               <div className="recuperar-campo">
                 <label htmlFor="contrasena">Nueva contraseña</label>
@@ -374,6 +409,7 @@ function RecuperarContrasena() {
                   autoComplete="new-password"
                   value={contrasena}
                   onChange={manejarContrasena}
+                  disabled={enviando}
                   className={errorContrasena ? 'recuperar-input-error' : ''}
                 />
 
@@ -388,8 +424,8 @@ function RecuperarContrasena() {
                 )}
               </div>
 
-              <button type="submit" className="recuperar-btn">
-                Guardar contraseña
+              <button type="submit" className="recuperar-btn" disabled={enviando}>
+                {enviando ? 'Guardando...' : 'Guardar contraseña'}
               </button>
             </form>
           )}

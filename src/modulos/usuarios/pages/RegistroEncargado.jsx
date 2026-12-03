@@ -3,6 +3,7 @@ import HeaderVisitante from '../../../layout/Header/Header-Visitante'
 import FooterEstudiante from '../../../layout/Footer/Footer-Estudiante'
 import './RegistroEncargado.css'
 import { useUsuario } from '../hooks/useUsuario'
+import { erroresParaFormulario } from '../services/cuentas'
 
 const ALMACENES = [
   'Almacén H-102',
@@ -22,7 +23,7 @@ const FORM_INICIAL = {
   anexo: '',
 }
 
-function validar(form, correoYaRegistrado) {
+function validar(form) {
   const errores = {}
 
   if (!form.nombres.trim()) errores.nombres = 'Ingresa tus nombres.'
@@ -34,9 +35,8 @@ function validar(form, correoYaRegistrado) {
     errores.correo = `El correo debe terminar en ${DOMINIO}`
   } else if (form.correo.trim().length <= DOMINIO.length) {
     errores.correo = 'Escribe tu usuario antes del dominio.'
-  } else if (correoYaRegistrado(form.correo)) {
-    errores.correo = 'Este correo ya tiene un registro.'
   }
+  // El correo duplicado lo detecta el API (409).
 
   if (form.contrasena.length < 8 || !/[A-Z]/.test(form.contrasena) || !/\d/.test(form.contrasena)) {
     errores.contrasena = 'Mínimo 8 caracteres, una mayúscula y un número.'
@@ -54,10 +54,12 @@ function validar(form, correoYaRegistrado) {
 }
 
 export default function RegistroEncargado() {
-  const { registrarEncargado, correoYaRegistrado } = useUsuario()
+  const { registrarEncargado } = useUsuario()
   const [form, setForm] = useState(FORM_INICIAL)
   const [errores, setErrores] = useState({})
   const [registrado, setRegistrado] = useState(false)
+  const [enviando, setEnviando] = useState(false)
+  const [errorGeneral, setErrorGeneral] = useState('')
 
   const handleChange = (e) => {
     const { name, value } = e.target
@@ -65,16 +67,33 @@ export default function RegistroEncargado() {
     if (errores[name]) setErrores((prev) => ({ ...prev, [name]: undefined }))
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
-    const nuevosErrores = validar(form, correoYaRegistrado)
+    if (enviando) return
+    setRegistrado(false)
+    setErrorGeneral('')
+    const nuevosErrores = validar(form)
     setErrores(nuevosErrores)
     if (Object.keys(nuevosErrores).length > 0) return
 
-    // Guarda todos los datos en encargadosStorage.js
-    registrarEncargado(form)
-    setRegistrado(true)
-    setForm(FORM_INICIAL)
+    setEnviando(true)
+    try {
+      // POST /auth/registro con rol encargado: queda «pendiente» hasta que otro encargado lo apruebe.
+      const resultado = await registrarEncargado(form)
+      if (resultado.ok) {
+        setRegistrado(true)
+        setForm(FORM_INICIAL)
+      } else if (resultado.motivo === 'duplicado') {
+        setErrores({ correo: 'Este correo ya tiene un registro.' })
+      } else {
+        setErrores(erroresParaFormulario(resultado.errores))
+        setErrorGeneral(resultado.mensaje || 'Revisa los datos ingresados.')
+      }
+    } catch (error) {
+      setErrorGeneral(error?.message || 'No se pudo enviar el registro. Inténtalo de nuevo.')
+    } finally {
+      setEnviando(false)
+    }
   }
 
   const handleCancelar = () => {
@@ -101,6 +120,9 @@ export default function RegistroEncargado() {
             <div className="re-alert re-alert--ok" role="status">
               Registro enviado. Tu cuenta quedó en estado «Pendiente de aprobación».
             </div>
+          )}
+          {errorGeneral && (
+            <div className="re-alert re-alert--warn" role="alert">{errorGeneral}</div>
           )}
 
           {/* DATOS PERSONALES */}
@@ -242,8 +264,8 @@ export default function RegistroEncargado() {
             <button type="button" className="re-btn re-btn--outline" onClick={handleCancelar}>
               Cancelar
             </button>
-            <button type="submit" className="re-btn re-btn--primary">
-              Registrar encargado
+            <button type="submit" className="re-btn re-btn--primary" disabled={enviando}>
+              {enviando ? 'Enviando...' : 'Registrar encargado'}
             </button>
           </div>
         </form>

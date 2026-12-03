@@ -1,4 +1,7 @@
 // src/modulos/prestamos/pages/Devoluciones.jsx
+// HU-4 · Devolución básica: PUT /prestamos/:id/devolucion (el API cierra el préstamo y deja la unidad «Disponible»).
+// Si se deriva a mantenimiento, después se cambia el estado de la unidad con PUT /equipos/:id/estado (HU-2).
+// Daños, faltantes, penalidades y renovación pertenecen a HU-5: aquí solo se muestran como referencia.
 import { useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import HeaderEncargado from '../../../layout/Header/Header-Encargado'
@@ -10,7 +13,7 @@ import { useUsuario } from '../../usuarios/hooks/useUsuario'
 import { useEquipo } from '../../equipos/hooks/useEquipo'
 
 const MS_DIA = 1000 * 60 * 60 * 24
-const TARIFA_DIA = 15
+const TARIFA_DIA = 15 // referencial: el cobro de penalidades no se registra en esta versión
 const MAX_FOTOS = 3
 const MAX_BYTES = 1.5 * 1024 * 1024
 
@@ -59,9 +62,10 @@ function soles(monto) {
   return `S/ ${monto.toFixed(2)}`
 }
 
-function nombreEstudiante(correo, obtenerCuenta) {
-  const cuenta = obtenerCuenta(correo)
-  return cuenta ? `${cuenta.nombres} ${cuenta.apellidos}`.trim() : correo
+function nombreEstudiante(prestamo, obtenerCuenta) {
+  if (prestamo.solicitante?.nombres) return `${prestamo.solicitante.nombres} ${prestamo.solicitante.apellidos || ''}`.trim()
+  const cuenta = obtenerCuenta(prestamo.correo)
+  return cuenta ? `${cuenta.nombres} ${cuenta.apellidos}`.trim() : prestamo.correo
 }
 
 const ESTADOS = [
@@ -71,8 +75,8 @@ const ESTADOS = [
 ]
 
 function Devoluciones() {
-  const { registrarRetraso, registrarDeuda, errorRenovacionPrestamo, limiteRenovacion, obtenerPrestamo, registrarDevolucion, renovar: renovarPrestamo } = usePrestamo()
-  const { obtenerCuenta, asignarDeuda } = useUsuario()
+  const { errorRenovacionPrestamo, limiteRenovacion, obtenerPrestamo, registrarDevolucion, renovar: renovarPrestamo } = usePrestamo()
+  const { obtenerCuenta } = useUsuario()
   const { cambiarEstadoUnidad } = useEquipo()
   const navigate = useNavigate()
   const [params] = useSearchParams()
@@ -80,8 +84,8 @@ function Devoluciones() {
 
   const inicial = params.get('prestamo') || ''
   const [codigo, setCodigo] = useState(inicial)
-  const [errorBusqueda, setErrorBusqueda] = useState(() => { const p = inicial ? obtenerPrestamo(inicial) : null; return inicial && !p ? `No existe el préstamo ${inicial}.` : p && p.estado !== 'Entregado' ? `El préstamo ${inicial} no está vigente (estado: ${p.estado}).` : '' })
-  const [prestamo, setPrestamo] = useState(() => { const p = inicial ? obtenerPrestamo(inicial) : null; return p?.estado === 'Entregado' ? p : null })
+  const [errorBusqueda, setErrorBusqueda] = useState(() => { const p = inicial ? obtenerPrestamo(inicial) : null; return inicial && !p ? `No existe el préstamo ${inicial}.` : p && p.estadoApi !== 'activo' ? `El préstamo ${inicial} no está vigente (estado: ${p.estado}).` : '' })
+  const [prestamo, setPrestamo] = useState(() => { const p = inicial ? obtenerPrestamo(inicial) : null; return p?.estadoApi === 'activo' ? p : null })
 
   const [estado, setEstado] = useState('sin')
   const [faltantes, setFaltantes] = useState([])
@@ -96,6 +100,7 @@ function Devoluciones() {
   const [nuevaFecha, setNuevaFecha] = useState('')
 
   const [resultado, setResultado] = useState(null)
+  const [enviando, setEnviando] = useState(false)
 
   /* ---------- buscar ---------- */
   const buscar = (valor = codigo) => {
@@ -117,7 +122,7 @@ function Devoluciones() {
       return
     }
 
-    if (encontrado.estado !== 'Entregado') {
+    if (encontrado.estadoApi !== 'activo') {
       setPrestamo(null)
       setErrorBusqueda(`El préstamo ${buscado} no está vigente (estado: ${encontrado.estado}).`)
       return
@@ -178,7 +183,7 @@ function Devoluciones() {
 
   const quitarFoto = (indice) => setFotos((previas) => previas.filter((_, i) => i !== indice))
 
-  const guardar = () => {
+  const guardar = async () => {
     if (!prestamo) return
 
     if (mostrarPanel && !descripcion.trim()) {
@@ -191,37 +196,33 @@ function Devoluciones() {
       return
     }
 
-    const res = registrarDevolucion(prestamo.codigo, {
-      fechaRetorno: retornoReal,
-      estadoRetorno: estado,
-      accesoriosFaltantes: faltantes,
-      descripcion: descripcion.trim(),
-      fotos,
-      diasRetraso,
-      penalidad
-    })
-
-    if (!res.ok) {
-      setErrorForm('No se pudo registrar la devolución.')
+    if (retornoReal > hoyISO()) {
+      setErrorForm('La fecha de retorno no puede ser futura.')
       return
     }
 
-    // Actualiza el estado de la unidad en Productos.js
-    const estadoUnidad = mostrarPanel && derivar ? 'Mantenimiento' : 'Disponible'
-    cambiarEstadoUnidad(prestamo.unidad, estadoUnidad)
-
-    // Penalidad: deja la cuenta con deuda hasta regularizar
-    if (penalidad > 0) {
-      asignarDeuda(prestamo.correo, { monto: penalidad, prestamo: prestamo.codigo })
+    setEnviando(true)
+    let estadoUnidad = 'Disponible'
+    try {
+      // PUT /prestamos/:id/devolucion: cierra el préstamo y la unidad vuelve a «Disponible».
+      const res = await registrarDevolucion(prestamo.id, { fechaRetorno: retornoReal })
+      if (!res.ok) {
+        setErrorForm(res.motivo || 'No se pudo registrar la devolución.')
+        return
+      }
+      // Derivar a mantenimiento: PUT /equipos/:id/estado (HU-2) después de cerrar el préstamo.
+      if (mostrarPanel && derivar) {
+        const cambio = await cambiarEstadoUnidad(prestamo.unidad, 'Mantenimiento', descripcion.trim() || 'Revisión tras la devolución')
+        estadoUnidad = cambio.ok ? 'Mantenimiento' : 'Disponible'
+      }
+    } catch {
+      setErrorForm('No se pudo registrar la devolución. Revisa tu conexión e inténtalo de nuevo.')
+      return
+    } finally {
+      setEnviando(false)
     }
 
-    // Historial del estudiante: retraso acumulado y penalidad pendiente
-    if (diasRetraso > 0) {
-      registrarRetraso(prestamo.correo, { codigo: prestamo.codigo, dias: diasRetraso })
-      registrarDeuda(prestamo.correo, { codigo: prestamo.codigo, dias: diasRetraso })
-    }
-
-    setResultado({ codigo: prestamo.codigo, unidad: prestamo.unidad, estadoUnidad, penalidad })
+    setResultado({ codigo: prestamo.prestamo || prestamo.codigo, unidad: prestamo.unidad, estadoUnidad, penalidad })
     setPrestamo(null)
     setCodigo('')
   }
@@ -280,7 +281,7 @@ function Devoluciones() {
                   <span className="dv-mono">{resultado.unidad}</span> pasa al estado «
                   {resultado.estadoUnidad}».
                   {resultado.penalidad > 0 &&
-                    ` Se asignó una penalidad de ${soles(resultado.penalidad)} a la cuenta del estudiante.`}
+                    ` Penalidad referencial: ${soles(resultado.penalidad)} (su cobro aún no se registra en el sistema).`}
                 </div>
               )}
 
@@ -308,7 +309,7 @@ function Devoluciones() {
                   <div className="dv-datos">
                     <div>
                       <span className="dv-dato-etiqueta">Estudiante</span>
-                      <span className="dv-dato-valor">{nombreEstudiante(prestamo.correo, obtenerCuenta)}</span>
+                      <span className="dv-dato-valor">{nombreEstudiante(prestamo, obtenerCuenta)}</span>
                     </div>
                     <div>
                       <span className="dv-dato-etiqueta">Equipo y unidad</span>
@@ -394,7 +395,7 @@ function Devoluciones() {
                         {diasRetraso} {diasRetraso === 1 ? 'día' : 'días'} de retraso.
                       </strong>{' '}
                       Penalidad calculada: <strong className="dv-mono">{soles(penalidad)}</strong> (
-                      {soles(TARIFA_DIA)} por día). La cuenta quedará bloqueada hasta regularizar.
+                      {soles(TARIFA_DIA)} por día, referencial: el cobro aún no se registra en el sistema).
                     </div>
                   ) : (
                     estado === 'sin' && (
@@ -411,7 +412,7 @@ function Devoluciones() {
                     <button type="button" className="dv-boton" onClick={cancelar}>
                       Cancelar
                     </button>
-                    <button type="button" className="dv-boton dv-boton--primario" onClick={guardar}>
+                    <button type="button" className="dv-boton dv-boton--primario" disabled={enviando} onClick={guardar}>
                       Registrar devolución
                     </button>
                   </div>
@@ -529,7 +530,7 @@ function Devoluciones() {
                   <button type="button" className="dv-boton" onClick={cancelar}>
                     Cancelar
                   </button>
-                  <button type="button" className="dv-boton dv-boton--primario" onClick={guardar}>
+                  <button type="button" className="dv-boton dv-boton--primario" disabled={enviando} onClick={guardar}>
                     Guardar y cerrar devolución
                   </button>
                 </div>
@@ -554,7 +555,7 @@ function Devoluciones() {
             </h3>
             <p className="dv-modal-sub">
               <span className="dv-mono">{prestamo.codigo}</span> · {prestamo.equipo || 'Equipo'} ·{' '}
-              {nombreEstudiante(prestamo.correo, obtenerCuenta)}
+              {nombreEstudiante(prestamo, obtenerCuenta)}
             </p>
 
             <div className="dv-modal-campos">

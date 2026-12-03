@@ -1,4 +1,4 @@
-import { imagenEquipo } from '../../../shared/utils/imagenes'
+import { imagenEquipo, usarRespaldoImagen } from '../../../shared/utils/imagenes'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useSearchParams } from 'react-router-dom'
 import HeaderEncargado from '../../../layout/Header/Header-Encargado'
@@ -7,6 +7,7 @@ import Operaciones from '../../../layout/Operacion'
 import ModalEstadoUnidad from '../components/ModalEstadoUnidad'
 import './CondicionPrestamo.css'
 import { useEquipo } from '../hooks/useEquipo'
+import { useProductoDetalle } from '../hooks/useProductoDetalle'
 import { usePrestamo } from '../../prestamos/hooks/usePrestamo'
 
 const UBICACIONES = [
@@ -37,18 +38,19 @@ function moverFocoPestana(evento) {
 }
 
 export default function CondicionPrestamo() {
-  const { obtenerProducto, obtenerCategoria } = useEquipo()
+  const { obtenerCategoria } = useEquipo()
   const [params, setParams] = useSearchParams()
   const id = params.get('id')
   const pestana = PESTANAS.find(([valor]) => valor === params.get('pestana'))?.[0] || 'unidades'
-  const producto = obtenerProducto(id)
+  // GET /productos/:id: condiciones y unidades actuales del equipo
+  const { producto, cargando, error } = useProductoDetalle(id)
   if (!producto) {
     return (
       <div className="cp-pagina">
         <HeaderEncargado />
         <main className="cp-main">
-          <h1>Equipo no encontrado</h1>
-          <p>Selecciona un equipo del inventario para consultar sus unidades.</p>
+          <h1>{cargando ? 'Cargando equipo…' : error ? 'No se pudo cargar el equipo' : 'Equipo no encontrado'}</h1>
+          <p>{cargando ? 'Consultando el inventario.' : error || 'Selecciona un equipo del inventario para consultar sus unidades.'}</p>
           <Link to="/encargado/inventario">Volver al inventario</Link>
         </main>
         <FooterEncargado />
@@ -94,10 +96,12 @@ function CondicionEquipo({ producto, categoria, pestana, cambiarPestana }) {
     return () => clearTimeout(id)
   }, [mensaje])
 
-  const pendientes = solicitudes.filter((s) => s.estado === 'Enviada').length
-  const prestamosVigentes = obtenerPrestamos().filter((p) => p.estado === 'Entregado')
-  const prestamoPorUnidad = Object.fromEntries(prestamosVigentes.map((p) => [p.unidad, p.codigo]))
-  const historial = solicitudes.filter((s) => unidades.some((u) => u.codigo === s.unidad))
+  // Solicitudes y préstamos del API (GET /prestamos/bandeja). El paso de una unidad a "Prestada"
+  // lo hace el API al registrar la entrega; aquí solo se muestra qué préstamo la tiene.
+  const pendientes = solicitudes.filter((s) => s.estadoApi === 'pendiente').length
+  const prestamosVigentes = obtenerPrestamos().filter((p) => p.estadoApi === 'activo')
+  const prestamoPorUnidad = Object.fromEntries(prestamosVigentes.map((p) => [p.unidad, p.prestamo || p.codigo]))
+  const historial = solicitudes.filter((s) => s.productoId === producto.id || unidades.some((u) => u.codigo === s.unidad))
 
   const dias = normalizarDiasPrestamo(condiciones.dias)
   const errorDias = dias === undefined ? 'Ingresa un número entero de 1 a 30 días o deja el campo vacío.' : ''
@@ -140,10 +144,21 @@ function CondicionEquipo({ producto, categoria, pestana, cambiarPestana }) {
     setAvisoCondiciones(null)
   }
 
-  function guardarCondiciones(evento) {
+  const [guardandoCondiciones, setGuardandoCondiciones] = useState(false)
+
+  // PUT /productos/:id/condiciones
+  async function guardarCondiciones(evento) {
     evento.preventDefault()
-    if (!hayCambios || errorDias || errorPenalidad) return
-    const resultado = guardarCondicionesProducto(producto.id, { ...condiciones, dias, penalizacion })
+    if (!hayCambios || errorDias || errorPenalidad || guardandoCondiciones) return
+    let resultado
+    setGuardandoCondiciones(true)
+    try {
+      resultado = await guardarCondicionesProducto(producto.id, { ...condiciones, dias, penalizacion })
+    } catch (error) {
+      resultado = { ok: false, mensaje: error?.message || 'No se pudieron guardar las condiciones.' }
+    } finally {
+      setGuardandoCondiciones(false)
+    }
     if (!resultado.ok) {
       setAvisoCondiciones({ error: true, texto: resultado.mensaje })
       return
@@ -153,16 +168,28 @@ function CondicionEquipo({ producto, categoria, pestana, cambiarPestana }) {
     setAvisoCondiciones({ error: false, texto: 'Condiciones del préstamo guardadas.' })
   }
 
-  function registrarUnidad({ codigo, ubicacion, observaciones }) {
-    const resultado = registrarUnidadProducto(producto.id, { codigo, ubicacion, observaciones })
+  // POST /productos/:id/unidades
+  async function registrarUnidad({ codigo, ubicacion, observaciones }) {
+    let resultado
+    try {
+      resultado = await registrarUnidadProducto(producto.id, { codigo, ubicacion, observaciones })
+    } catch (error) {
+      return { ok: false, motivo: 'servidor', mensaje: error?.message }
+    }
     if (!resultado.ok) return resultado
     setModalAbierto(false)
     setMensaje(`La unidad ${codigo} se registró como disponible.`)
     return resultado
   }
 
-  function guardarEstado(codigo, estado, motivo) {
-    const resultado = cambiarEstadoUnidadManual(codigo, estado, motivo)
+  // PUT /equipos/:id/estado
+  async function guardarEstado(codigo, estado, motivo) {
+    let resultado
+    try {
+      resultado = await cambiarEstadoUnidadManual(codigo, estado, motivo)
+    } catch (error) {
+      return { ok: false, mensaje: error?.message || 'No se pudo guardar el estado.' }
+    }
     if (resultado.ok) {
       setMensaje(`Se actualizó el estado de ${codigo}.`)
       setUnidadSeleccionada(null)
@@ -188,7 +215,7 @@ function CondicionEquipo({ producto, categoria, pestana, cambiarPestana }) {
           </nav>
 
           <header className="cp-equipo">
-            <div className="cp-equipo-foto"><img src={imagenEquipo(producto)} alt={producto.nombre} /></div>
+            <div className="cp-equipo-foto"><img src={imagenEquipo(producto)} alt={producto.nombre} onError={(e) => usarRespaldoImagen(e, producto.categoria)} /></div>
             <div className="cp-equipo-datos">
               <h1>{producto.nombre}</h1>
               <p>
@@ -348,9 +375,9 @@ function CondicionEquipo({ producto, categoria, pestana, cambiarPestana }) {
                       <button
                         type="submit"
                         className="cp-btn cp-btn-primario"
-                        disabled={!hayCambios || Boolean(errorDias || errorPenalidad)}
+                        disabled={!hayCambios || Boolean(errorDias || errorPenalidad) || guardandoCondiciones}
                       >
-                        Guardar condiciones
+                        {guardandoCondiciones ? 'Guardando…' : 'Guardar condiciones'}
                       </button>
                     </div>
                   </form>
@@ -451,7 +478,7 @@ function TablaHistorial({ historial }) {
   if (historial.length === 0) {
     return (
       <div className="cp-tabla-caja cp-historial-vacio">
-        Aún no hay solicitudes asociadas a las unidades de este equipo.
+        Aún no hay solicitudes de este equipo.
       </div>
     )
   }
@@ -470,10 +497,10 @@ function TablaHistorial({ historial }) {
         </thead>
         <tbody>
           {historial.map((s) => (
-            <tr key={s.codigo}>
+            <tr key={s.id}>
               <td className="cp-codigo">{s.codigo}</td>
-              <td className="cp-codigo">{s.unidad}</td>
-              <td className="cp-suave">{s.correo}</td>
+              <td className="cp-codigo">{s.unidad || '—'}</td>
+              <td className="cp-suave">{s.solicitante?.nombres || s.correo}</td>
               <td>{s.estado}</td>
               <td className="cp-suave">{s.fecha}</td>
             </tr>
@@ -503,6 +530,7 @@ function ModalAltaUnidad({ nombreEquipo, onCancelar, onRegistrar }) {
   const [error, setError] = useState('')
   const [errorUbicacion, setErrorUbicacion] = useState('')
   const [errorRegistro, setErrorRegistro] = useState('')
+  const [enviando, setEnviando] = useState(false)
   const campoCodigo = useRef(null)
   const dialogo = useRef(null)
 
@@ -513,8 +541,9 @@ function ModalAltaUnidad({ nombreEquipo, onCancelar, onRegistrar }) {
     return () => modal.close()
   }, [])
 
-  function enviar(e) {
+  async function enviar(e) {
     e.preventDefault()
+    if (enviando) return
     setErrorRegistro('')
     const limpio = codigo.replace(/\s+/g, '').toUpperCase()
     const ubicacionValida = UBICACIONES.includes(ubicacion)
@@ -530,13 +559,15 @@ function ModalAltaUnidad({ nombreEquipo, onCancelar, onRegistrar }) {
     }
     if (!ubicacionValida) return
 
-    const resultado = onRegistrar({ codigo: limpio, ubicacion, observaciones: observaciones.trim() })
+    setEnviando(true)
+    const resultado = await onRegistrar({ codigo: limpio, ubicacion, observaciones: observaciones.trim() })
+    setEnviando(false)
     if (resultado.motivo === 'codigo-duplicado') {
       setError('Ya existe una unidad con ese código en el almacén.')
     } else if (resultado.motivo === 'equipo-inexistente') {
       setErrorRegistro('El equipo ya no está en el inventario.')
     } else if (!resultado.ok) {
-      setErrorRegistro('No se pudo guardar la unidad en este navegador. Inténtalo de nuevo.')
+      setErrorRegistro(resultado.mensaje || 'No se pudo registrar la unidad. Inténtalo de nuevo.')
     }
   }
 
@@ -620,8 +651,8 @@ function ModalAltaUnidad({ nombreEquipo, onCancelar, onRegistrar }) {
           <button type="button" className="cp-btn cp-btn-secundario" onClick={onCancelar}>
             Cancelar
           </button>
-          <button type="submit" className="cp-btn cp-btn-primario">
-            Registrar unidad
+          <button type="submit" className="cp-btn cp-btn-primario" disabled={enviando}>
+            {enviando ? 'Registrando…' : 'Registrar unidad'}
           </button>
         </div>
       </form>

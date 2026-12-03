@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import HeaderVisitante from '../../../layout/Header/Header-Visitante'
 import FooterEstudiante from '../../../layout/Footer/Footer-Estudiante'
 import { useUsuario } from '../hooks/useUsuario'
+import { erroresParaFormulario } from '../services/cuentas'
 
 const DOMINIO = '@aloe.ulima.edu.pe'
 const REGEX_CORREO = /^[^\s@]+@aloe\.ulima\.edu\.pe$/i
@@ -109,12 +110,11 @@ function EstadoDuplicado({ correo, onLogin, onRecuperar }) {
   )
 }
 
-// Estado: error al guardar la cuenta
-function EstadoErrorGuardado() {
+// Estado: el API rechazó los datos o no respondió
+function EstadoErrorGuardado({ mensaje }) {
   return (
     <div className="registro-alerta" role="alert">
-      No se pudo guardar la cuenta en este navegador. Revisa que el
-      almacenamiento local esté habilitado e inténtalo de nuevo.
+      {mensaje || 'No se pudo crear la cuenta. Inténtalo de nuevo en unos minutos.'}
     </div>
   )
 }
@@ -126,8 +126,7 @@ function EstadoExito({ correo, onLogin }) {
       <div className="registro-exito-icono">✓</div>
       <h2>Cuenta creada</h2>
       <p>
-        Enviamos un enlace de verificación a{' '}
-        <span className="registro-mono">{correo}</span>. Válido por 24 horas.
+        Tu cuenta <span className="registro-mono">{correo}</span> ya está activa.
         Te llevaremos al inicio de sesión en unos segundos.
       </p>
       <button
@@ -152,6 +151,8 @@ function Register() {
   const [intentado, setIntentado] = useState(false)
   const [resultado, setResultado] = useState(null) // null | 'exito' | 'duplicado' | 'error'
   const [correoRegistrado, setCorreoRegistrado] = useState('')
+  const [mensajeError, setMensajeError] = useState('')
+  const [enviando, setEnviando] = useState(false)
 
   // Al crear la cuenta, lleva al login a los 3 segundos
   useEffect(() => {
@@ -179,8 +180,9 @@ function Register() {
     }
   }
 
-  const manejarSubmit = (e) => {
+  const manejarSubmit = async (e) => {
     e.preventDefault()
+    if (enviando) return
     setIntentado(true)
 
     const nuevosErrores = validar(datos)
@@ -193,13 +195,23 @@ function Register() {
 
     const correo = datos.correo.trim().toLowerCase()
 
+    setEnviando(true)
     try {
-      const respuesta = registrarCuenta(datos)
+      const respuesta = await registrarCuenta(datos) // POST /auth/registro
       setCorreoRegistrado(correo)
-      setResultado(respuesta.ok ? 'exito' : 'duplicado')
+      if (respuesta.ok || respuesta.motivo === 'duplicado') {
+        setResultado(respuesta.ok ? 'exito' : 'duplicado')
+      } else {
+        setErrores(erroresParaFormulario(respuesta.errores, { confirmar: 'confirmar' }))
+        setMensajeError(respuesta.mensaje || 'Revisa los datos ingresados.')
+        setResultado('error')
+      }
     } catch (error) {
       console.error('Error al registrar la cuenta:', error)
+      setMensajeError(error?.message || '')
       setResultado('error')
+    } finally {
+      setEnviando(false)
     }
   }
 
@@ -217,8 +229,8 @@ function Register() {
           <form className="registro-card" onSubmit={manejarSubmit} noValidate>
             <h1>Crea tu cuenta de estudiante</h1>
             <p className="registro-subtitulo">
-              Solo se admiten correos {DOMINIO}. La cuenta se activa con el
-              enlace de verificación.
+              Solo se admiten correos {DOMINIO}. La cuenta queda activa al
+              registrarte.
             </p>
 
             {resultado === 'duplicado' && (
@@ -229,7 +241,7 @@ function Register() {
               />
             )}
 
-            {resultado === 'error' && <EstadoErrorGuardado />}
+            {resultado === 'error' && <EstadoErrorGuardado mensaje={mensajeError} />}
 
             <h2 className="registro-seccion">Datos personales</h2>
 
@@ -374,8 +386,8 @@ function Register() {
                 Cancelar
               </button>
 
-              <button type="submit" className="registro-btn-primario">
-                Crear cuenta
+              <button type="submit" className="registro-btn-primario" disabled={enviando}>
+                {enviando ? 'Creando cuenta...' : 'Crear cuenta'}
               </button>
             </div>
           </form>

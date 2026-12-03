@@ -1,265 +1,208 @@
+// HU-1 · Cuentas y sesión contra el API REST (/auth y /usuarios).
+// En el navegador solo quedan el token y los datos de la propia cuenta (sesión). Las cuentas
+// de otros usuarios (lista del encargado) se leen con GET /usuarios y se guardan en memoria.
+import { apiGet, apiPost, apiPut, guardarToken, borrarToken, leerToken, ErrorApi } from '../../../shared/api'
 import { guardarDato, eliminarDato } from '../../../shared/utils/almacenamiento'
-// TODO(API): cruce con otra entidad: bloquear exige que no haya préstamos entregados; lo validará el servidor (PATCH /usuarios/:correo/bloqueo).
-import { obtenerPrestamos } from '../../prestamos/services/Identificacion'
-import {obtenerEncargados, obtenerEncargado, cambiarContrasenaEncargado, restablecerContrasenaEncargado,} from './Encargadosstorage'
-// TODO(API): cruce con otra entidad: bloquear cancela las reservas vigentes; lo hará el servidor (PATCH /usuarios/:correo/bloqueo).
-import { obtenerTodasLasReservas, cancelarReserva } from '../../reservas/services/Reservas'
-// Las cuentas se guardan en localStorage (el navegador no puede reescribir un .js).
-// Solo las cuentas creadas desde Register pueden iniciar sesión.
 
-const CLAVE_CUENTAS = 'cuentasRegistradas'
 const CLAVE_SESION = 'sesionActual'
-const CAMPOS_PERFIL = ['nombres', 'apellidos', 'carrera', 'ciclo', 'celular']
+const avisar = () => { if (typeof window !== 'undefined') window.dispatchEvent(new Event('datos-actualizados')) }
+const normalizar = (correo) => String(correo || '').trim().toLowerCase()
 
-function normalizar(correo) {
-  return correo.trim().toLowerCase()
-}
-
-function guardarCuentas(cuentas) {
-  guardarDato(CLAVE_CUENTAS, JSON.stringify(cuentas))
-}
-
-export function obtenerCuentas() {
-  try {
-    return JSON.parse(localStorage.getItem(CLAVE_CUENTAS)) || []
-  } catch {
-    return []
+// Usuario del API → forma que usan las vistas (nombres/apellidos/deuda/bloqueada).
+export function cuentaDesdeApi(u) {
+  if (!u) return null
+  const deuda = Number(u.deudaPendiente || 0)
+  return {
+    id: u.id,
+    nombres: u.nombre || '',
+    apellidos: u.apellidos || '',
+    correo: u.correo,
+    rol: u.rol,
+    estado: u.estado, // 'activo' | 'pendiente'
+    carrera: u.carrera || '',
+    ciclo: u.ciclo ?? '',
+    celular: u.celular || '',
+    almacen: u.almacen || '',
+    anexo: u.anexo || '',
+    deuda: deuda > 0 ? { monto: deuda, prestamo: '' } : null,
+    bloqueada: false,
   }
 }
 
-export function obtenerCuenta(correo) {
-  const buscado = normalizar(correo)
-  return obtenerCuentas().find((cuenta) => cuenta.correo === buscado) || null
-}
-
-export function existeCuenta(correo) {
-  return obtenerCuenta(correo) !== null
-}
-
-// Busca el correo entre estudiantes y encargados (para recuperar contraseña)
-export function existeCorreo(correo) {
-  return existeCuenta(correo) || obtenerEncargado(correo) !== null
-}
-
-export function registrarCuenta(datos) {
-  const correo = normalizar(datos.correo)
-
-  if (existeCuenta(correo)) {
-    return { ok: false, motivo: 'duplicado' }
-  }
-
-  const cuentas = obtenerCuentas()
-
-  cuentas.push({
-    nombres: datos.nombres.trim(),
-    apellidos: datos.apellidos.trim(),
-    carrera: datos.carrera,
-    ciclo: datos.ciclo,
-    celular: '',
-    correo,
-    contrasena: datos.contrasena,
-    rol: 'estudiante',
-    deuda: null,
-    bloqueada: false
-  })
-
-  guardarCuentas(cuentas)
-  return { ok: true }
-}
-
-// Para pruebas / panel de tesorería: asigna o quita una deuda
-// deuda = { monto: 45, prestamo: 'PRE-2026-0291' } o null para quitarla
-export function asignarDeuda(correo, deuda) {
-  const buscado = normalizar(correo)
-  const cuentas = obtenerCuentas()
-  const indice = cuentas.findIndex((cuenta) => cuenta.correo === buscado)
-
-  if (indice === -1) {
-    return { ok: false }
-  }
-
-  cuentas[indice] = { ...cuentas[indice], deuda }
-  guardarCuentas(cuentas)
-  return { ok: true }
-}
-
-// Panel del encargado: bloquea la cuenta (no podrá iniciar sesión)
-export function bloquearCuenta(correo, motivo = 'Bloqueo desde el historial', detalle = '') {
-  if (obtenerPrestamos().some((p) => p.correo === normalizar(correo) && p.estado === 'Entregado')) {
-    return { ok: false, motivo: 'prestamo-pendiente' }
-  }
-  if (!motivo.trim()) return { ok: false, motivo: 'motivo-requerido' }
-  const buscado = normalizar(correo)
-  const cuentas = obtenerCuentas()
-  const indice = cuentas.findIndex((cuenta) => cuenta.correo === buscado)
-
-  if (indice === -1) {
-    return { ok: false }
-  }
-
-  const evento = { fecha: new Date().toISOString(), accion: 'Cuenta bloqueada', motivo, detalle }
-  cuentas[indice] = { ...cuentas[indice], bloqueada: true, historial: [...(cuentas[indice].historial || []), evento], notificaciones: [...(cuentas[indice].notificaciones || []), evento] }
-  obtenerTodasLasReservas().filter((r) => r.correo === buscado && r.hasta >= new Date().toISOString().slice(0, 10)).forEach((r) => cancelarReserva(r.id))
-  guardarCuentas(cuentas)
-  return { ok: true }
-}
-
-export function desbloquearCuenta(correo) {
-  const buscado = normalizar(correo)
-  const cuentas = obtenerCuentas()
-  const indice = cuentas.findIndex((cuenta) => cuenta.correo === buscado)
-
-  if (indice === -1) {
-    return { ok: false }
-  }
-
-  cuentas[indice] = { ...cuentas[indice], bloqueada: false, deuda: null }
-  guardarCuentas(cuentas)
-  return { ok: true }
-}
-
-// Recuperar contraseña (no pide la actual). Funciona para estudiantes y encargados.
-export function actualizarContrasena(correo, nuevaContrasena) {
-  const buscado = normalizar(correo)
-  const cuentas = obtenerCuentas()
-  const indice = cuentas.findIndex((cuenta) => cuenta.correo === buscado)
-
-  if (indice === -1) {
-    return restablecerContrasenaEncargado(correo, nuevaContrasena)
-  }
-
-  cuentas[indice] = { ...cuentas[indice], contrasena: nuevaContrasena }
-  guardarCuentas(cuentas)
-  return { ok: true }
-}
-
-// Mi cuenta: cambiar contraseña verificando la actual. Funciona para estudiantes y encargados.
-export function cambiarContrasena(correo, actual, nueva) {
-  const buscado = normalizar(correo)
-  const cuentas = obtenerCuentas()
-  const indice = cuentas.findIndex((cuenta) => cuenta.correo === buscado)
-
-  if (indice === -1) {
-    return cambiarContrasenaEncargado(correo, actual, nueva)
-  }
-
-  if (cuentas[indice].contrasena !== actual) {
-    return { ok: false, motivo: 'actual-incorrecta' }
-  }
-
-  cuentas[indice] = { ...cuentas[indice], contrasena: nueva }
-  guardarCuentas(cuentas)
-  return { ok: true }
-}
-
-// Mi cuenta: guardar datos personales y refrescar la sesión (para el header)
-export function actualizarPerfil(correo, cambios) {
-  const buscado = normalizar(correo)
-  const cuentas = obtenerCuentas()
-  const indice = cuentas.findIndex((cuenta) => cuenta.correo === buscado)
-
-  if (indice === -1) {
-    return { ok: false }
-  }
-
-  const permitidos = {}
-  CAMPOS_PERFIL.forEach((campo) => {
-    if (campo in cambios) {
-      const valor = cambios[campo]
-      permitidos[campo] = typeof valor === 'string' ? valor.trim() : valor
-    }
-  })
-
-  cuentas[indice] = { ...cuentas[indice], ...permitidos }
-  guardarCuentas(cuentas)
-
-  const sesion = obtenerSesion()
-  if (sesion && sesion.correo === buscado) {
-    guardarDato(
-      CLAVE_SESION,
-      JSON.stringify({
-        ...sesion,
-        nombres: cuentas[indice].nombres,
-        apellidos: cuentas[indice].apellidos
-      })
-    )
-  }
-
-  return { ok: true, cuenta: cuentas[indice] }
-}
-
-// Devuelve { ok: false } si las credenciales fallan,
-// { ok: false, motivo: 'pendiente' } si el encargado aún no fue aprobado,
-// o { ok: false, motivo: 'bloqueada' } si la cuenta fue bloqueada por el encargado.
-export function iniciarSesion(correo, contrasena) {
-  const buscado = normalizar(correo)
-
-  const cuenta = [...obtenerCuentas(), ...obtenerEncargados().map((e) => ({ ...e, rol: 'encargado' }))].find(
-    (c) => c.correo === buscado && c.contrasena === contrasena
-  )
-
-  if (!cuenta) {
-    return { ok: false }
-  }
-
-  if (cuenta.rol === 'encargado' && cuenta.estado !== 'Aprobado') {
-    return { ok: false, motivo: 'pendiente' }
-  }
-
-  if (cuenta.bloqueada) {
-    const bloqueo = [...(cuenta.historial || [])].reverse().find((e) => e.accion === 'Cuenta bloqueada')
-    return { ok: false, motivo: 'bloqueada', razon: bloqueo?.motivo || cuenta.motivoBloqueo || 'Bloqueo registrado por el encargado.', detalle: bloqueo?.detalle || '' }
-  }
-
-  guardarDato('rol', cuenta.rol)
-  guardarDato(
-    CLAVE_SESION,
-    JSON.stringify({
-      correo: cuenta.correo,
-      rol: cuenta.rol, almacen: cuenta.almacen || '',
-      nombres: cuenta.nombres,
-      apellidos: cuenta.apellidos,
-      deuda: cuenta.deuda || null
-    })
-  )
-
-  return { ok: true, cuenta }
-}
+/* ---------- Sesión ---------- */
 
 export function obtenerSesion() {
+  if (!leerToken()) return null
   try {
-    const sesion = JSON.parse(localStorage.getItem(CLAVE_SESION))
-    if (sesion && obtenerCuenta(sesion.correo)?.bloqueada) return null
-    return sesion
+    return JSON.parse(localStorage.getItem(CLAVE_SESION)) || null
   } catch {
     return null
   }
 }
 
-// Almacén asignado al encargado con sesión (HU-1). Se lee de su registro para que
-// refleje los cambios hechos en "Mi cuenta"; sin dato, se usa el almacén principal.
-export function almacenDeSesion() {
-  const sesion = obtenerSesion()
-  if (sesion?.rol !== 'encargado') return 'Almacén H-102'
-  return obtenerEncargado(sesion.correo)?.almacen || sesion.almacen || 'Almacén H-102'
+function guardarSesion(usuarioApi) {
+  const sesion = cuentaDesdeApi(usuarioApi)
+  guardarDato(CLAVE_SESION, JSON.stringify(sesion))
+  return sesion
 }
 
 export function cerrarSesion() {
-  eliminarDato('rol')
+  borrarToken()
+  cuentasEnMemoria = []
   eliminarDato(CLAVE_SESION)
 }
 
-// Cuentas de prueba para el profesor (ver CUENTAS-DE-PRUEBA.md)
-const CUENTAS_DEMO = [
-  {
-    nombres: 'Estudiante', apellidos: 'Demo', carrera: 'Ingeniería de Sistemas', ciclo: '5',
-    celular: '', correo: 'estudiante@aloe.ulima.edu.pe', contrasena: 'Prueba123',
-    rol: 'estudiante', deuda: null, bloqueada: false,
-  },
-]
-
-export function sembrarCuentasDemo() {
-  const actuales = obtenerCuentas()
-  const faltan = CUENTAS_DEMO.filter((d) => !actuales.some((c) => c.correo === d.correo))
-  if (faltan.length) guardarCuentas([...actuales, ...faltan])
+// Resultado: { ok: true, cuenta } | { ok: false } (credenciales) | { ok: false, motivo: 'pendiente' }.
+// Los errores de red se lanzan (ErrorApi con status 0) para que la vista muestre su aviso.
+export async function iniciarSesion(correo, contrasena) {
+  try {
+    const { token, usuario } = await apiPost('/auth/login', { correo: normalizar(correo), password: contrasena })
+    guardarToken(token)
+    const cuenta = guardarSesion(usuario)
+    if (cuenta.rol === 'encargado') cargarCuentas().catch(() => {})
+    return { ok: true, cuenta }
+  } catch (error) {
+    if (error instanceof ErrorApi && error.status === 401) return { ok: false }
+    if (error instanceof ErrorApi && error.status === 403) return { ok: false, motivo: 'pendiente' }
+    throw error
+  }
 }
+
+// Revalida el token guardado y trae el perfil actualizado (al abrir la app).
+export async function refrescarSesion() {
+  if (!leerToken()) return null
+  try {
+    const sesion = guardarSesion(await apiGet('/auth/perfil'))
+    if (sesion.rol === 'encargado') await cargarCuentas().catch(() => {})
+    return sesion
+  } catch (error) {
+    if (error instanceof ErrorApi && (error.status === 401 || error.status === 404)) cerrarSesion()
+    return obtenerSesion()
+  }
+}
+
+// Almacén asignado al encargado con sesión; sin dato, el almacén principal.
+export function almacenDeSesion() {
+  const sesion = obtenerSesion()
+  return (sesion?.rol === 'encargado' && sesion.almacen) || 'Almacén H-102'
+}
+
+/* ---------- Cuentas (lista del encargado, en memoria) ---------- */
+
+let cuentasEnMemoria = []
+
+// GET /usuarios (solo encargado). Devuelve la lista con la forma de las vistas.
+export async function cargarCuentas() {
+  const lista = await apiGet('/usuarios')
+  cuentasEnMemoria = (Array.isArray(lista) ? lista : []).map(cuentaDesdeApi)
+  avisar()
+  return cuentasEnMemoria
+}
+
+export function obtenerCuentas() {
+  const sesion = obtenerSesion()
+  if (sesion && !cuentasEnMemoria.some((c) => c.correo === sesion.correo)) return [...cuentasEnMemoria, sesion]
+  return [...cuentasEnMemoria]
+}
+
+export function obtenerCuenta(correo) {
+  const buscado = normalizar(correo)
+  if (!buscado) return null
+  const sesion = obtenerSesion()
+  if (sesion?.correo === buscado) return sesion
+  return cuentasEnMemoria.find((c) => c.correo === buscado) || null
+}
+
+export function existeCuenta(correo) {
+  return obtenerCuenta(correo) !== null
+}
+export const existeCorreo = existeCuenta
+
+/* ---------- Registro, perfil y contraseña ---------- */
+
+// Convierte un ErrorApi de validación en { ok:false, motivo, errores, mensaje } para las vistas.
+function resultadoDeError(error) {
+  if (!(error instanceof ErrorApi) || error.status === 0 || error.status >= 500) throw error
+  if (error.status === 409) return { ok: false, motivo: 'duplicado', errores: error.errores, mensaje: error.message }
+  return { ok: false, motivo: 'validacion', errores: error.errores, mensaje: error.message }
+}
+
+// Errores por campo del API → nombres de campo de los formularios del front.
+const CAMPOS_FORMULARIO = { password: 'contrasena', confirmar: 'confirmarContrasena' }
+export function erroresParaFormulario(errores = {}, nombres = {}) {
+  const mapa = { ...CAMPOS_FORMULARIO, ...nombres }
+  return Object.fromEntries(Object.entries(errores || {}).map(([campo, mensaje]) => [mapa[campo] || campo, mensaje]))
+}
+
+// Estudiante: POST /auth/registro (queda activo).
+export async function registrarCuenta(datos) {
+  try {
+    await apiPost('/auth/registro', {
+      rol: 'estudiante',
+      nombres: datos.nombres.trim(),
+      apellidos: datos.apellidos.trim(),
+      correo: normalizar(datos.correo),
+      password: datos.contrasena,
+      carrera: datos.carrera,
+      ciclo: Number(datos.ciclo),
+    })
+    return { ok: true }
+  } catch (error) {
+    return resultadoDeError(error)
+  }
+}
+
+// PUT /auth/perfil con los campos editables del rol; actualiza la sesión guardada.
+export async function actualizarPerfil(_correo, cambios) {
+  const sesion = obtenerSesion()
+  const campos = sesion?.rol === 'encargado' ? ['nombres', 'apellidos', 'almacen', 'anexo'] : ['nombres', 'apellidos', 'carrera', 'ciclo', 'celular']
+  const cuerpo = {}
+  for (const campo of campos) {
+    if (!(campo in cambios)) continue
+    const valor = cambios[campo]
+    cuerpo[campo] = campo === 'ciclo' ? Number(valor) : typeof valor === 'string' ? valor.trim() : valor
+  }
+  try {
+    const cuenta = guardarSesion(await apiPut('/auth/perfil', cuerpo))
+    return { ok: true, cuenta }
+  } catch (error) {
+    return resultadoDeError(error)
+  }
+}
+
+// PUT /auth/password. motivo 'actual-incorrecta' cuando el API marca errores.actual.
+export async function cambiarContrasena(_correo, actual, nueva) {
+  try {
+    await apiPut('/auth/password', { actual, nueva, confirmar: nueva })
+    return { ok: true }
+  } catch (error) {
+    const resultado = resultadoDeError(error)
+    if (resultado.errores?.actual) return { ...resultado, motivo: 'actual-incorrecta' }
+    return resultado
+  }
+}
+
+/* ---------- Recuperación de contraseña (código temporal) ---------- */
+
+// Paso 1: el API responde igual exista o no la cuenta. codigoDesarrollo solo llega en desarrollo.
+export async function solicitarRecuperacion(correo) {
+  const respuesta = await apiPost('/auth/recuperar', { correo: normalizar(correo) })
+  return { ok: true, mensaje: respuesta?.message, codigoDesarrollo: respuesta?.codigoDesarrollo || '' }
+}
+
+// Paso 2: código de 6 dígitos + nueva contraseña.
+export async function confirmarRecuperacion(correo, codigo, nueva) {
+  try {
+    await apiPost('/auth/recuperar/confirmar', { correo: normalizar(correo), codigo: String(codigo).trim(), nueva, confirmar: nueva })
+    return { ok: true }
+  } catch (error) {
+    return resultadoDeError(error)
+  }
+}
+
+/* ---------- Fuera del alcance HU-1 a HU-4 ---------- */
+// Deudas y bloqueo de cuentas (HU-5+) no existen en el API: no modifican nada.
+const noDisponible = () => ({ ok: false, motivo: 'no-disponible' })
+export const asignarDeuda = noDisponible
+export const bloquearCuenta = noDisponible
+export const desbloquearCuenta = noDisponible

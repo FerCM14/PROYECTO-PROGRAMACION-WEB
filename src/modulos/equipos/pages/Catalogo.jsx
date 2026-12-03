@@ -1,4 +1,4 @@
-import { imagenEquipo } from '../../../shared/utils/imagenes'
+import { imagenEquipo, usarRespaldoImagen } from '../../../shared/utils/imagenes'
 import './Catalogo.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -39,9 +39,10 @@ function normalizarTexto(texto) {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
 }
-// libres y total salen de las unidades reales, no de números fijos
+// libres y total salen del API (GET /productos: unidades activas y disponibles de cada producto)
 function cargarEquipos({ PRODUCTOS, obtenerProducto, disponibilidadEquipo }) {
   return PRODUCTOS.map((p) => obtenerProducto(p.id))
+    .filter(Boolean)
     .map((p) => {
       const { activas, libres } = disponibilidadEquipo(p)
       return {
@@ -200,7 +201,7 @@ function TarjetaProducto({ producto, onVer }) {
       }}
       tabIndex={0}
     >
-      <div className="catalogo-foto"><img src={imagenEquipo(producto)} alt={producto.nombre} loading="lazy" /></div>
+      <div className="catalogo-foto"><img src={imagenEquipo(producto)} alt={producto.nombre} loading="lazy" onError={(e) => usarRespaldoImagen(e, producto.categoria)} /></div>
 
       <div className="catalogo-info">
         <h3>{producto.nombre}</h3>
@@ -226,7 +227,8 @@ function TarjetaProducto({ producto, onVer }) {
 /* ---------- Página ---------- */
 
 function Catalogo() {
-  const { disponibilidadEquipo, CATEGORIAS, PRODUCTOS, obtenerProducto, obtenerCategoria, contarPorCategoria } = useEquipo()
+  const { disponibilidadEquipo, CATEGORIAS, PRODUCTOS, obtenerProducto, obtenerCategoria, contarPorCategoria, estadoCatalogo, recargarCatalogo } = useEquipo()
+  const catalogo = estadoCatalogo()
   const { obtenerSesion, obtenerCuenta } = useUsuario()
   const navigate = useNavigate()
   const [filtros, setFiltros] = useState(FILTROS_VACIOS) // aplicados (sin recuadros al inicio)
@@ -249,7 +251,9 @@ function Catalogo() {
 
   const resultados = useMemo(
     () => ordenarProductos(filtrarProductos(filtros, busqueda, { PRODUCTOS, obtenerProducto, disponibilidadEquipo, obtenerCategoria }), orden),
-    [filtros, busqueda, orden, PRODUCTOS, obtenerProducto, disponibilidadEquipo, obtenerCategoria]
+    // catalogo.version cambia cuando llega el catálogo del API (PRODUCTOS se actualiza en el sitio)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [filtros, busqueda, orden, PRODUCTOS, obtenerProducto, disponibilidadEquipo, obtenerCategoria, catalogo.version]
   )
 
   // Acceso: solo estudiantes con sesión iniciada
@@ -479,8 +483,16 @@ function Catalogo() {
               </div>
             )}
 
-            {cargando ? (
+            {cargando || (!catalogo.cargado && catalogo.cargando) ? (
               <EstadoCargando />
+            ) : !catalogo.cargado && catalogo.error ? (
+              <div className="catalogo-vacio" role="alert">
+                <h3>No se pudo cargar el catálogo</h3>
+                <p>{catalogo.error}</p>
+                <button type="button" className="catalogo-enlace" onClick={() => recargarCatalogo().catch(() => {})}>
+                  Reintentar
+                </button>
+              </div>
             ) : resultados.length === 0 ? (
               <EstadoSinResultados onLimpiar={limpiarTodo} />
             ) : (

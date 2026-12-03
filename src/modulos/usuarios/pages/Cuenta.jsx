@@ -160,7 +160,7 @@ function MiCuenta() {
     setMensajePerfil(null)
   }
 
-  const guardarPerfil = (e) => {
+  const guardarPerfil = async (e) => {
     e.preventDefault()
 
     const nuevos = validarPerfil(datos)
@@ -172,18 +172,19 @@ function MiCuenta() {
     }
 
     try {
-      const respuesta = actualizarPerfil(cuenta.correo, datos)
+      const respuesta = await actualizarPerfil(cuenta.correo, datos) // PUT /auth/perfil
 
+      if (!respuesta.ok) setErroresPerfil(respuesta.errores || {})
       setMensajePerfil(
         respuesta.ok
           ? { tipo: 'exito', texto: 'Cambios guardados.' }
-          : { tipo: 'error', texto: 'No se pudieron guardar los cambios.' }
+          : { tipo: 'error', texto: respuesta.mensaje || 'No se pudieron guardar los cambios.' }
       )
     } catch (error) {
       console.error('Error al guardar el perfil:', error)
       setMensajePerfil({
         tipo: 'error',
-        texto: 'No se pudieron guardar los cambios.'
+        texto: error?.message || 'No se pudieron guardar los cambios.'
       })
     }
   }
@@ -198,7 +199,7 @@ function MiCuenta() {
     setMensajeClave(null)
   }
 
-  const actualizarClave = (e) => {
+  const actualizarClave = async (e) => {
     e.preventDefault()
 
     const errores = {}
@@ -227,11 +228,15 @@ function MiCuenta() {
     }
 
     try {
-      const respuesta = cambiarContrasena(cuenta.correo, clave.actual, clave.nueva)
+      const respuesta = await cambiarContrasena(cuenta.correo, clave.actual, clave.nueva) // PUT /auth/password
 
       if (!respuesta.ok) {
-        setErroresClave({ actual: 'La contraseña actual no es correcta.' })
-        setMensajeClave(null)
+        setErroresClave(
+          respuesta.motivo === 'actual-incorrecta'
+            ? { actual: 'La contraseña actual no es correcta.' }
+            : respuesta.errores || {}
+        )
+        setMensajeClave(respuesta.motivo === 'actual-incorrecta' ? null : { tipo: 'error', texto: respuesta.mensaje || 'No se pudo actualizar la contraseña.' })
         return
       }
 
@@ -241,7 +246,7 @@ function MiCuenta() {
       console.error('Error al cambiar la contraseña:', error)
       setMensajeClave({
         tipo: 'error',
-        texto: 'No se pudo actualizar la contraseña.'
+        texto: error?.message || 'No se pudo actualizar la contraseña.'
       })
     }
   }

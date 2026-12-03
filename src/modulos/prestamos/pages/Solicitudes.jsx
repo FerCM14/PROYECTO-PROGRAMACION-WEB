@@ -1,20 +1,23 @@
 import ConstanciaEntrega from '../../../shared/components/ConstanciaEntrega'
 import './Solicitudes.css'
-import { useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import HeaderEstudiante from '../../../layout/Header/Header-Estudiante'
 import FooterEstudiante from '../../../layout/Footer/Footer-Estudiante'
 import Error403 from '../../../layout/pages/403'
 import { usePrestamo } from '../hooks/usePrestamo'
 import { useUsuario } from '../../usuarios/hooks/useUsuario'
 
+// HU-3 · "Mis solicitudes" contra el API: GET /prestamos?estado=&page=&limit= → { data, meta, contadores }.
+// El filtro de estado y la paginación los resuelve el servidor; el rango de fechas filtra la página cargada.
 const FILTRO_TODOS = 'todos'
 const OPCIONES_ESTADO = ['Enviada', 'Aprobada', 'Entregada', 'Devuelta', 'Rechazada']
+const POR_PAGINA = 10
 
 const TEXTO_RETIRADA =
   'Solicitud retirada. La unidad vuelve a quedar disponible para otros estudiantes.'
 const TEXTO_NO_RETIRABLE =
-  'No pudimos retirar la solicitud porque ya fue aprobada. Contacta al encargado del almacén.'
+  'No pudimos retirar la solicitud porque ya no está pendiente. Contacta al encargado del almacén.'
 
 function formatearFecha(iso) {
   if (!iso) return '—'
@@ -27,24 +30,21 @@ function nombreCurso(curso) {
   return (curso || '').split(' · ')[0]
 }
 
-function ordenarRecientes(lista) {
-  return [...lista].sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''))
-}
-
-function filtrarSolicitudes(lista, estado, desde, hasta) {
+// Solo filtra por fechas: el estado ya lo filtró el API (?estado=).
+function filtrarPorFechas(lista, desde, hasta) {
   return lista.filter((solicitud) => {
-    if (estado !== FILTRO_TODOS && solicitud.estado !== estado) return false
     if (desde && solicitud.devolucion < desde) return false
     if (hasta && solicitud.inicio > hasta) return false
     return true
   })
 }
 
-function contarResumen(lista) {
-  const cuenta = (...estados) =>
-    lista.filter((s) => estados.includes(s.estado)).length
+// Contadores del API por estado (de todas las páginas, no solo de la visible).
+function contarResumen(contadores) {
+  const cuenta = (...estados) => estados.reduce((total, estado) => total + (contadores?.[estado] || 0), 0)
 
   return {
+    total: cuenta(...OPCIONES_ESTADO),
     pendientes: cuenta('Enviada'),
     aprobadas: cuenta('Aprobada'),
     historial: cuenta('Entregada', 'Devuelta', 'Rechazada')
@@ -93,10 +93,10 @@ function AvisoRetirada({ onCerrar }) {
 }
 
 // Estado: mensaje rojo en la acción de una solicitud aprobada
-function AvisoNoRetirable({ onCerrar }) {
+function AvisoNoRetirable({ mensaje, onCerrar }) {
   return (
     <div className="solicitudes-aviso solicitudes-aviso-error" role="alert">
-      <span>{TEXTO_NO_RETIRABLE}</span>
+      <span>{mensaje || TEXTO_NO_RETIRABLE}</span>
       <button type="button" onClick={onCerrar} aria-label="Cerrar aviso">
         ×
       </button>
@@ -113,22 +113,26 @@ function InsigniaEstado({ estado }) {
 }
 
 function AccionSolicitud({ solicitud, bloqueada, onRetirar, onVer, onCerrarBloqueo }) {
+  if (bloqueada) return <AvisoNoRetirable mensaje={bloqueada} onCerrar={onCerrarBloqueo} />
   switch (solicitud.estado) {
     case 'Enviada':
       return (
-        <button
-          type="button"
-          className="solicitudes-accion solicitudes-accion-peligro"
-          onClick={onRetirar}
-        >
-          Retirar solicitud
-        </button>
+        <div className="solicitudes-acciones-pila">
+          <button type="button" className="solicitudes-accion" onClick={() => onVer('detalle')}>
+            Ver detalle
+          </button>
+          <button
+            type="button"
+            className="solicitudes-accion solicitudes-accion-peligro"
+            onClick={onRetirar}
+          >
+            Retirar solicitud
+          </button>
+        </div>
       )
 
     case 'Aprobada':
-      return bloqueada ? (
-        <AvisoNoRetirable onCerrar={onCerrarBloqueo} />
-      ) : (
+      return (
         <div className="solicitudes-acciones-pila">
           <button type="button" className="solicitudes-accion" onClick={() => onVer('detalle')}>
             Ver detalle
@@ -167,9 +171,26 @@ function AccionSolicitud({ solicitud, bloqueada, onRetirar, onVer, onCerrarBloqu
   }
 }
 
+// Constancia de entrega: GET /prestamos/:id/constancia (solo el propio estudiante o el encargado).
+function ConstanciaDeSolicitud({ solicitud }) {
+  const { constanciaDeSolicitud } = usePrestamo()
+  const [resultado, setResultado] = useState(null)
+
+  useEffect(() => {
+    let vigente = true
+    constanciaDeSolicitud(solicitud)
+      .then((r) => { if (vigente) setResultado(r) })
+      .catch(() => { if (vigente) setResultado({ ok: false, mensaje: 'No se pudo cargar la constancia. Revisa tu conexión.' }) })
+    return () => { vigente = false }
+  }, [solicitud, constanciaDeSolicitud])
+
+  if (!resultado) return <p role="status">Cargando constancia…</p>
+  if (!resultado.ok) return <p role="status">{resultado.mensaje || 'No hay una constancia de entrega registrada para esta solicitud.'}</p>
+  return <ConstanciaEntrega datos={resultado.constancia} />
+}
+
 // Ventana con el detalle, la constancia o el motivo de rechazo
 function DetalleSolicitud({ solicitud, modo, onCerrar }) {
-  const { constanciaDeSolicitud } = usePrestamo()
   const titulos = {
     detalle: 'Detalle de la solicitud',
     constancia: 'Constancia de entrega',
@@ -188,7 +209,7 @@ function DetalleSolicitud({ solicitud, modo, onCerrar }) {
         <h2>{titulos[modo]}</h2>
 
         {modo === 'constancia' ? (
-          <ConstanciaEntrega datos={constanciaDeSolicitud(solicitud, solicitud.correo)} />
+          <ConstanciaDeSolicitud solicitud={solicitud} />
         ) : modo === 'motivo' ? (
           <p className="solicitudes-modal-texto">
             {solicitud.motivoRechazo || 'El encargado no registró un motivo.'}
@@ -220,7 +241,7 @@ function DetalleSolicitud({ solicitud, modo, onCerrar }) {
   )
 }
 // Ventana que pide confirmar antes de retirar la solicitud
-function ConfirmarRetiro({ solicitud, onConfirmar, onCancelar }) {
+function ConfirmarRetiro({ solicitud, onConfirmar, onCancelar, retirando }) {
   return (
     <div className="solicitudes-modal-fondo" onClick={onCancelar}>
       <div
@@ -244,8 +265,9 @@ function ConfirmarRetiro({ solicitud, onConfirmar, onCancelar }) {
             type="button"
             className="solicitudes-accion solicitudes-accion-peligro"
             onClick={onConfirmar}
+            disabled={retirando}
           >
-            Sí, retirar
+            {retirando ? 'Retirando…' : 'Sí, retirar'}
           </button>
         </div>
       </div>
@@ -257,69 +279,111 @@ function ConfirmarRetiro({ solicitud, onConfirmar, onCancelar }) {
 function Solicitudes() {
   const { obtenerSesion, obtenerCuenta } = useUsuario()
   const navigate = useNavigate()
-  const { obtenerSolicitudes, retirar: retirarSolicitud } = usePrestamo()
+  const { state } = useLocation()
+  const { obtenerMisSolicitudes, retirar: retirarSolicitud } = usePrestamo()
 
   const sesion = obtenerSesion()
   const cuenta = sesion ? obtenerCuenta(sesion.correo) : null
+  const esEstudiante = cuenta?.rol === 'estudiante'
 
-  const solicitudes = cuenta ? obtenerSolicitudes(cuenta.correo) : []
   const [filtroEstado, setFiltroEstado] = useState(FILTRO_TODOS)
+  const [pagina, setPagina] = useState(1)
   const [desde, setDesde] = useState('')
   const [hasta, setHasta] = useState('')
+  const [datos, setDatos] = useState({ solicitudes: [], meta: null, contadores: {} })
+  const [carga, setCarga] = useState({ clave: '', error: '' }) // última consulta resuelta
+  const [recarga, setRecarga] = useState(0)
+  const [enviada] = useState(() => state?.solicitudEnviada || '') // aviso tras enviar el formulario
   const [retirada, setRetirada] = useState(false) // aviso verde
-  const [bloqueada, setBloqueada] = useState(null) // código con aviso rojo
+  const [bloqueada, setBloqueada] = useState(null) // { id, mensaje } con aviso rojo
   const [detalle, setDetalle] = useState(null) // { solicitud, modo }
   const [porRetirar, setPorRetirar] = useState(null) // solicitud pendiente de confirmar
+  const [retirando, setRetirando] = useState(false)
+
+  const recargar = useCallback(() => setRecarga((n) => n + 1), [])
+
+  // GET /prestamos?estado=&page=&limit=
+  useEffect(() => {
+    if (!esEstudiante) return undefined
+    let vigente = true
+    const clave = `${filtroEstado}|${pagina}|${recarga}`
+    obtenerMisSolicitudes({ estado: filtroEstado, page: pagina, limit: POR_PAGINA })
+      .then((respuesta) => {
+        if (!vigente) return
+        setDatos(respuesta)
+        setCarga({ clave, error: '' })
+        // Si la página quedó vacía (p. ej. tras retirar la última), vuelve a la última que existe.
+        if (respuesta.meta.page > respuesta.meta.totalPages) setPagina(respuesta.meta.totalPages)
+      })
+      .catch((error) => {
+        if (vigente) setCarga({ clave, error: error?.message || 'No se pudieron cargar tus solicitudes.' })
+      })
+    return () => { vigente = false }
+  }, [esEstudiante, filtroEstado, pagina, recarga, obtenerMisSolicitudes])
 
   // Acceso: solo estudiantes con sesión iniciada
   if (!cuenta) {
     return <Navigate to="/login" replace />
   }
 
-  if (cuenta.rol !== 'estudiante') {
+  if (!esEstudiante) {
     return <Error403 />
   }
 
-  const recientes = ordenarRecientes(solicitudes)
-  const visibles = filtrarSolicitudes(recientes, filtroEstado, desde, hasta)
-  const resumen = contarResumen(solicitudes)
+  // Cargando mientras la última respuesta no corresponda al filtro y la página actuales.
+  const cargando = carga.clave !== `${filtroEstado}|${pagina}|${recarga}`
+  const resumen = contarResumen(datos.contadores)
+  const visibles = filtrarPorFechas(datos.solicitudes, desde, hasta)
+  const meta = datos.meta || { total: 0, page: 1, totalPages: 1 }
+  const hayFiltros = filtroEstado !== FILTRO_TODOS || desde || hasta
 
   const limpiarFiltros = () => {
     setFiltroEstado(FILTRO_TODOS)
+    setPagina(1)
     setDesde('')
     setHasta('')
   }
 
-  const retirar = (solicitud) => {
+  const cambiarEstado = (valor) => {
+    setFiltroEstado(valor)
+    setPagina(1)
+  }
+
+  // DELETE /prestamos/:id/retirar (el API solo permite retirar solicitudes pendientes)
+  const retirar = async (solicitud) => {
     setRetirada(false)
     setBloqueada(null)
+    setRetirando(true)
 
     try {
-      const respuesta = retirarSolicitud(cuenta.correo, solicitud.codigo)
+      const respuesta = await retirarSolicitud(solicitud.id)
 
       if (respuesta.ok) {
         setRetirada(true)
+        recargar()
         return
       }
 
       // Ya aprobada (u otro estado): no se puede retirar
-      setBloqueada(solicitud.codigo)
+      setBloqueada({ id: solicitud.id, mensaje: respuesta.mensaje })
+      recargar()
     } catch (error) {
       console.error('Error al retirar la solicitud:', error)
-      setBloqueada(solicitud.codigo)
+      setBloqueada({ id: solicitud.id, mensaje: error?.message })
+    } finally {
+      setRetirando(false)
     }
   }
 
-  // Solo las "Enviada" piden confirmación; las demás muestran el aviso rojo de siempre
+  // Solo las "Enviada" piden confirmación; las demás muestran el aviso rojo con el motivo del API
   const pedirRetiro = (solicitud) => {
     if (solicitud.estado === 'Enviada') setPorRetirar(solicitud)
     else retirar(solicitud)
   }
 
-  const confirmarRetiro = () => {
-    retirar(porRetirar)
+  const confirmarRetiro = async () => {
+    await retirar(porRetirar)
     setPorRetirar(null)
-    
   }
 
   return (
@@ -337,17 +401,17 @@ function Solicitudes() {
             </p>
           </div>
 
-          {solicitudes.length > 0 && (
+          {(resumen.total > 0 || hayFiltros) && (
             <div className="solicitudes-filtros">
               <select
                 value={filtroEstado}
-                onChange={(e) => setFiltroEstado(e.target.value)}
+                onChange={(e) => cambiarEstado(e.target.value)}
                 aria-label="Filtrar por estado"
               >
                 <option value={FILTRO_TODOS}>Estado: todos</option>
                 {OPCIONES_ESTADO.map((estado) => (
                   <option key={estado} value={estado}>
-                    Estado: {estado.toLowerCase()}
+                    Estado: {estado.toLowerCase()} ({datos.contadores?.[estado] || 0})
                   </option>
                 ))}
               </select>
@@ -369,13 +433,35 @@ function Solicitudes() {
                   aria-label="Hasta"
                 />
               </div>
+              {hayFiltros && (
+                <button type="button" className="solicitudes-enlace" onClick={limpiarFiltros}>
+                  Limpiar filtros
+                </button>
+              )}
             </div>
           )}
         </div>
 
+        {enviada && !retirada && (
+          <div className="solicitudes-aviso solicitudes-aviso-exito" role="status">
+            <span>Solicitud {enviada} enviada. El encargado la revisará y te asignará una unidad.</span>
+          </div>
+        )}
         {retirada && <AvisoRetirada onCerrar={() => setRetirada(false)} />}
 
-        {solicitudes.length === 0 ? (
+        {cargando && !datos.meta ? (
+          <div className="solicitudes-vacio" role="status">
+            <strong>Cargando tus solicitudes…</strong>
+          </div>
+        ) : carga.error ? (
+          <div className="solicitudes-vacio" role="alert">
+            <strong>No se pudieron cargar tus solicitudes</strong>
+            <p>{carga.error}</p>
+            <button type="button" className="solicitudes-btn" onClick={recargar}>
+              Reintentar
+            </button>
+          </div>
+        ) : resumen.total === 0 ? (
           <EstadoVacio onCatalogo={() => navigate('/catalogo')} />
         ) : visibles.length === 0 ? (
           <EstadoSinCoincidencias onLimpiar={limpiarFiltros} />
@@ -395,7 +481,7 @@ function Solicitudes() {
               <tbody>
                 {visibles.map((solicitud) => (
                   <tr
-                    key={solicitud.codigo}
+                    key={solicitud.id}
                     className={solicitud.estado === 'Aprobada' ? 'solicitudes-fila-aprobada' : ''}
                   >
                     <td>
@@ -424,7 +510,7 @@ function Solicitudes() {
                     <td>
                       <AccionSolicitud
                         solicitud={solicitud}
-                        bloqueada={bloqueada === solicitud.codigo}
+                        bloqueada={bloqueada?.id === solicitud.id ? bloqueada.mensaje || TEXTO_NO_RETIRABLE : null}
                         onRetirar={() => pedirRetiro(solicitud)}
                         onVer={(modo) => setDetalle({ solicitud, modo })}
                         onCerrarBloqueo={() => setBloqueada(null)}
@@ -434,6 +520,20 @@ function Solicitudes() {
                 ))}
               </tbody>
             </table>
+
+            <div className="solicitudes-paginacion">
+              <span>
+                Página {meta.page} de {meta.totalPages} · {meta.total}{' '}
+                {meta.total === 1 ? 'solicitud' : 'solicitudes'}
+                {desde || hasta ? ` · ${visibles.length} en el rango de fechas` : ''}
+              </span>
+              <button type="button" className="solicitudes-accion" disabled={meta.page <= 1 || cargando} onClick={() => setPagina(meta.page - 1)}>
+                Anterior
+              </button>
+              <button type="button" className="solicitudes-accion" disabled={meta.page >= meta.totalPages || cargando} onClick={() => setPagina(meta.page + 1)}>
+                Siguiente
+              </button>
+            </div>
           </div>
         )}
       </main>
@@ -450,6 +550,7 @@ function Solicitudes() {
       solicitud={porRetirar}
       onConfirmar={confirmarRetiro}
       onCancelar={() => setPorRetirar(null)}
+      retirando={retirando}
   />
 )}
 

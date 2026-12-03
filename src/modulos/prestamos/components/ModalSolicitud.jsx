@@ -10,7 +10,9 @@ export default function ModalSolicitud({
   confirmarPropuesta,
   motivoRechazo, setMotivoRechazo,
   detalleRechazo, setDetalleRechazo,
-  confirmarRechazo
+  confirmarRechazo,
+  autorizacion, setAutorizacion,
+  enviando
 }) {
   const { desdeDe, hastaDe, equipoDe, fmt, soles, MOTIVOS_RECHAZO } = usePrestamo()
   return (
@@ -27,17 +29,23 @@ export default function ModalSolicitud({
                   {fmt(desdeDe(modal.fila.s), false)} → {fmt(hastaDe(modal.fila.s))}
                 </p>
                 {modal.fila.producto?.autorizacion && (
-                  <p className="ae-aviso amarillo">Este equipo requiere autorización del docente. Verifícala antes de aprobar la solicitud.</p>
+                  <>
+                    <p className="ae-aviso amarillo">Este equipo requiere autorización del docente. Verifícala antes de aprobar la solicitud.</p>
+                    <label className="ae-campo">
+                      <input type="checkbox" checked={autorizacion} onChange={(e) => setAutorizacion(e.target.checked)} />{' '}
+                      Verifiqué la autorización del docente
+                    </label>
+                  </>
                 )}
                 <p className="ae-etiqueta">Unidad a asignar</p>
                 <div className="ae-unidades">
                   {modal.libres.map((u) => (
-                    <label key={u.codigo} className={unidadElegida === u.codigo ? 'sel' : ''}>
+                    <label key={u.id} className={unidadElegida === u.id ? 'sel' : ''}>
                       <input
                         type="radio"
                         name="unidad"
-                        checked={unidadElegida === u.codigo}
-                        onChange={() => setUnidadElegida(u.codigo)}
+                        checked={unidadElegida === u.id}
+                        onChange={() => setUnidadElegida(u.id)}
                       />
                       <span className="ae-mono">{u.codigo}</span>
                       <span>{u.ubicacion || 'Sin ubicación registrada'}</span>
@@ -52,8 +60,8 @@ export default function ModalSolicitud({
                   <button type="button" className="ae-btn neutro" onClick={cerrar}>
                     Cancelar
                   </button>
-                  <button type="button" className="ae-btn primario" onClick={confirmarAprobacion}>
-                    Aprobar y asignar
+                  <button type="button" className="ae-btn primario" disabled={enviando} onClick={confirmarAprobacion}>
+                    {enviando ? 'Aprobando…' : 'Aprobar y asignar'}
                   </button>
                 </div>
               </>
@@ -75,15 +83,15 @@ export default function ModalSolicitud({
                 {modal.libres.length === 0 && (
                   <div className="ae-aviso amarillo">
                     No hay unidades libres en todo el rango.{' '}
-                    {modal.fila.producto?.proximaLiberacion
-                      ? `La primera se libera el ${fmt(modal.fila.producto.proximaLiberacion)}.`
+                    {modal.proximaDevolucion
+                      ? `La primera se libera el ${fmt(modal.proximaDevolucion)}.`
                       : 'No hay fecha de liberación registrada.'}
                   </div>
                 )}
                 <button type="button" className="ae-btn deshabilitado" disabled>
                   Aprobar y asignar
                 </button>
-                {modal.propuesta ? <button type="button" className="ae-btn outline" onClick={confirmarPropuesta}>
+                {modal.fila.deuda ? null : modal.propuesta ? <button type="button" className="ae-btn outline" disabled={enviando} onClick={confirmarPropuesta}>
                   Confirmar nuevas fechas: {fmt(modal.propuesta.inicio, false)} al {fmt(modal.propuesta.fin, false)}
                 </button> : <p role="status">No se encontró un rango con cupo dentro de los próximos 60 días.</p>}
                 <div className="ae-modal-pie">
@@ -127,8 +135,8 @@ export default function ModalSolicitud({
                   <button type="button" className="ae-btn neutro" onClick={cerrar}>
                     Cancelar
                   </button>
-                  <button type="button" className="ae-btn peligro" onClick={confirmarRechazo}>
-                    Rechazar
+                  <button type="button" className="ae-btn peligro" disabled={enviando} onClick={confirmarRechazo}>
+                    {enviando ? 'Rechazando…' : 'Rechazar'}
                   </button>
                 </div>
               </>

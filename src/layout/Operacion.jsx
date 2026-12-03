@@ -27,7 +27,7 @@ export default function Operacion({ activo = 'inventario' }) {
   const navigate = useNavigate()
   const location = useLocation()
   const solicitudes = obtenerTodasLasSolicitudes()
-  const prestamos = obtenerPrestamos().filter((p) => p.estado === 'Entregado')
+  const prestamos = obtenerPrestamos().filter((p) => p.estadoApi === 'activo') // entregados (GET /prestamos/bandeja)
   const conteos = {
     inventario: contarUnidades(), solicitudes: solicitudes.filter((s) => s.estado === 'Enviada').length,
     prestamos: prestamos.length, vencidos: prestamos.filter((p) => p.hasta < hoyISO()).length,

@@ -11,11 +11,7 @@ import { PrestamoProvider } from './modulos/prestamos/context/PrestamoContext.js
 import { ReservasProvider } from './modulos/reservas/context/ReservasContext.jsx'
 import { ReportesProvider } from './modulos/reportes/context/ReportesContext.jsx'
 
-import { sembrarCuentasDemo } from './modulos/usuarios/services/cuentas.js'
-import { sembrarEncargadosDemo } from './modulos/usuarios/services/Encargadosstorage.js'
-
-sembrarCuentasDemo()
-sembrarEncargadosDemo()
+// Los datos vienen del API REST (VITE_API_URL); ya no se siembran cuentas demo en el navegador.
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

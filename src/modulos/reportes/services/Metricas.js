@@ -51,7 +51,7 @@ function fechaEntrega(p) {
 }
 
 function fechaRetorno(p) {
-  return String(p.devolucion?.fechaRetorno || '').slice(0, 10)
+  return String(p.fechaDevolucionReal || '').slice(0, 10)
 }
 
 function enRango(fecha, desde, hasta) {
@@ -74,7 +74,7 @@ export function calcularMetricas({ desde, hasta, almacen = '' }) {
   const codigosAlmacen = new Set(unidades.map((u) => u.codigo))
 
   const todos = obtenerPrestamos()
-    .filter((p) => p.estado === 'Entregado' || p.estado === 'Devuelto')
+    .filter((p) => p.estado === 'Entregada' || p.estado === 'Devuelta')
     .filter((p) => codigosAlmacen.size === 0 || codigosAlmacen.has(p.unidad))
 
   /* ---------- préstamos del periodo y variación ---------- */
@@ -89,7 +89,7 @@ export function calcularMetricas({ desde, hasta, almacen = '' }) {
     : null
 
   /* ---------- estado del inventario ---------- */
-  const activos = todos.filter((p) => p.estado === 'Entregado')
+  const activos = todos.filter((p) => p.estado === 'Entregada')
   const enPrestamo = new Set(activos.map((p) => p.unidad))
 
   let disponibles = 0
@@ -138,7 +138,7 @@ export function calcularMetricas({ desde, hasta, almacen = '' }) {
 
   /* ---------- datos de la franja inferior ---------- */
   const devueltos = todos.filter(
-    (p) => p.estado === 'Devuelto' && enRango(fechaRetorno(p), desde, hasta)
+    (p) => p.estado === 'Devuelta' && enRango(fechaRetorno(p), desde, hasta)
   )
 
   const promedio = devueltos.length
@@ -148,7 +148,7 @@ export function calcularMetricas({ desde, hasta, almacen = '' }) {
 
   const aTiempo = devueltos.length
     ? Math.round(
-        (devueltos.filter((p) => !(p.devolucion?.diasRetraso > 0)).length / devueltos.length) * 100
+        (devueltos.filter((p) => !(p.diasRetraso > 0)).length / devueltos.length) * 100
       )
     : null
 
@@ -173,7 +173,7 @@ export function calcularMetricas({ desde, hasta, almacen = '' }) {
       pactada: p.hasta,
       retorno: fechaRetorno(p),
       estado: p.estado,
-      retraso: p.estado === 'Devuelto' ? p.devolucion?.diasRetraso || 0 : Math.max(0, diferenciaDias(p.hasta, hoy))
+      retraso: p.estado === 'Devuelta' ? p.diasRetraso || 0 : Math.max(0, diferenciaDias(p.hasta, hoy))
     }))
 
   const total = unidades.length

@@ -24,6 +24,7 @@ export default function ModalEstadoUnidad({ producto, unidades, codigoInicial, o
   const [error, setError] = useState('')
   const [errorMotivo, setErrorMotivo] = useState('')
   const [confirmandoBaja, setConfirmandoBaja] = useState(false)
+  const [enviando, setEnviando] = useState(false)
   const dialogo = useRef(null)
   const bloqueada = unidad?.estado === 'Prestada' || unidad?.estado === 'De baja'
   const motivoObligatorio = estado === 'Mantenimiento' || estado === 'De baja'
@@ -64,9 +65,9 @@ export default function ModalEstadoUnidad({ producto, unidades, codigoInicial, o
     setConfirmandoBaja(false)
   }
 
-  function guardar(evento) {
+  async function guardar(evento) {
     evento.preventDefault()
-    if (guardarDeshabilitado) return
+    if (guardarDeshabilitado || enviando) return
     setError('')
     if (estado === 'De baja' && !confirmandoBaja) {
       if (!nota.trim()) {
@@ -77,7 +78,9 @@ export default function ModalEstadoUnidad({ producto, unidades, codigoInicial, o
       return
     }
 
-    const resultado = onGuardar(codigo, estado, nota)
+    setEnviando(true)
+    const resultado = await onGuardar(codigo, estado, nota) // PUT /equipos/:id/estado
+    setEnviando(false)
     if (resultado.campo === 'motivo') setErrorMotivo(resultado.mensaje)
     else if (!resultado.ok) setError(resultado.mensaje)
   }
@@ -168,9 +171,9 @@ export default function ModalEstadoUnidad({ producto, unidades, codigoInicial, o
           <button
             type="submit"
             className={`inv-btn ${confirmandoBaja ? 'inv-btn--eliminar' : 'inv-btn--pri'}`}
-            disabled={guardarDeshabilitado}
+            disabled={guardarDeshabilitado || enviando}
           >
-            {confirmandoBaja ? 'Confirmar baja' : 'Guardar estado'}
+            {enviando ? 'Guardando…' : confirmandoBaja ? 'Confirmar baja' : 'Guardar estado'}
           </button>
         </div>
       </form>

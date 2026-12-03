@@ -61,24 +61,24 @@ function nombreEstudiante(correo, obtenerCuenta) {
   return cuenta ? `${cuenta.nombres} ${cuenta.apellidos}`.trim() : correo
 }
 
-function tieneDeuda(correo, { obtenerCuenta, totalDeuda }) {
-  const cuenta = obtenerCuenta(correo)
-  return Boolean(cuenta && (cuenta.deuda || cuenta.bloqueada)) || totalDeuda(correo) > 0
+// Deuda y estado del solicitante: llegan en GET /prestamos/bandeja (usuario.deudaPendiente y estado).
+function tieneDeuda(solicitud) {
+  return Boolean(solicitud.solicitante?.deuda || solicitud.solicitante?.bloqueada)
 }
 
 const enMantenimiento = (u) => String(u.estado).toLowerCase().includes('mantenim')
 const disponible = (u) => String(u.estado).toLowerCase() === 'disponible'
 
 // Los datos llegan desde los hooks de Equipo, Préstamo y Usuario.
-function armarColas({ obtenerInventario, obtenerTodasLasSolicitudes, obtenerCuenta, totalDeuda }) {
+function armarColas({ obtenerInventario, obtenerTodasLasSolicitudes, obtenerCuenta }) {
   const productos = obtenerInventario()
   const grupos = new Map()
 
   obtenerTodasLasSolicitudes()
     .filter(esperando)
     .sort((a, b) =>
-      String(a.fecha || '').localeCompare(String(b.fecha || '')) ||
-      String(a.codigo).localeCompare(String(b.codigo))
+      String(a.creada || a.fecha || '').localeCompare(String(b.creada || b.fecha || '')) ||
+      a.id - b.id
     )
     .forEach((s) => {
       const producto = productoDe(s)
@@ -104,7 +104,7 @@ function armarColas({ obtenerInventario, obtenerTodasLasSolicitudes, obtenerCuen
       mantenimiento,
       enPausa,
       filas: solicitudes.map((s, i) => {
-        const deuda = tieneDeuda(s.correo, { obtenerCuenta, totalDeuda })
+        const deuda = tieneDeuda(s)
         let accion = 'asignar'
         if (deuda) accion = 'deuda'
         else if (enPausa) accion = 'pausa'
@@ -113,7 +113,7 @@ function armarColas({ obtenerInventario, obtenerTodasLasSolicitudes, obtenerCuen
         return {
           codigo: s.codigo,
           posicion: i + 1,
-          estudiante: nombreEstudiante(s.correo, obtenerCuenta),
+          estudiante: s.solicitante?.nombres || nombreEstudiante(s.correo, obtenerCuenta),
           fechas: rango(fechasDe(s)),
           accion
         }
@@ -124,15 +124,16 @@ function armarColas({ obtenerInventario, obtenerTodasLasSolicitudes, obtenerCuen
 
 function ListaEspera() {
   const { obtenerInventario } = useEquipo()
-  const { obtenerTodasLasSolicitudes, totalDeuda } = usePrestamo()
+  const { obtenerTodasLasSolicitudes } = usePrestamo()
   const { obtenerCuenta } = useUsuario()
   const navigate = useNavigate()
   useActualizacion()
-  const colas = armarColas({ obtenerInventario, obtenerTodasLasSolicitudes, obtenerCuenta, totalDeuda })
+  const colas = armarColas({ obtenerInventario, obtenerTodasLasSolicitudes, obtenerCuenta })
 
   const estudiantes = colas.reduce((suma, c) => suma + c.filas.length, 0)
 
-  const asignar = (codigo) => navigate(`${RUTAS.solicitudes}?solicitud=${codigo}`)
+  // Abre la bandeja filtrada por el código de la solicitud para asignarle una unidad.
+  const asignar = (codigo) => navigate(`${RUTAS.solicitudes}?q=${encodeURIComponent(codigo)}`)
 
   return (
     <div className="le-pagina">

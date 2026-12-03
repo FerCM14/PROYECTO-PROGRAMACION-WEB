@@ -1,5 +1,5 @@
 import { guardarDato, eliminarDato } from '../../../shared/utils/almacenamiento'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import HeaderEncargado from '../../../layout/Header/Header-Encargado'
 import FooterEncargado from '../../../layout/Footer/Footer-Encargado'
@@ -7,12 +7,13 @@ import Operacion from '../../../layout/Operacion'
 
 import './EditarEquipo.css'
 import { useEquipo } from '../hooks/useEquipo'
+import { useProductoDetalle } from '../hooks/useProductoDetalle'
+import { validarUrlImagen, esUrlImagenValida, imagenCategoria } from '../../../shared/utils/imagenes'
 
 const RUTA_INVENTARIO = '/encargado/inventario'
 const CLAVE_BORRADOR = 'equipo-borrador'
 const MAX_DESCRIPCION = 400
 const MAX_FOTOS = 4
-const LADO_FOTO = 600
 const ETIQUETAS_CAMPOS = {
   nombre: 'Nombre del equipo',
   categoria: 'Categoría',
@@ -49,7 +50,9 @@ function leerBorrador(clave) {
     return Object.fromEntries(Object.entries(VACIO).map(([campo, defecto]) => [
       campo,
       Array.isArray(defecto)
-        ? (Array.isArray(datos[campo]) ? datos[campo].filter((valor) => typeof valor === 'string') : defecto)
+        ? (Array.isArray(datos[campo])
+            ? datos[campo].filter((valor) => typeof valor === 'string' && (campo !== 'fotos' || esUrlImagenValida(valor)))
+            : defecto)
         : (typeof datos[campo] === 'string' ? datos[campo] : defecto)
     ]))
   } catch {
@@ -57,49 +60,44 @@ function leerBorrador(clave) {
   }
 }
 
-// Lee una imagen del equipo del usuario, la recorta cuadrada y la reduce
-// para que ocupe poco en el almacenamiento del navegador.
-function procesarImagen(archivo) {
-  return new Promise((resolve, reject) => {
-    const lector = new FileReader()
-    lector.onerror = () => reject(new Error('lectura'))
-    lector.onload = () => {
-      const img = new Image()
-      img.onerror = () => reject(new Error('imagen'))
-      img.onload = () => {
-        const lado = Math.min(img.width, img.height)
-        const sx = (img.width - lado) / 2
-        const sy = (img.height - lado) / 2
-        const salida = Math.min(LADO_FOTO, lado)
-        const canvas = document.createElement('canvas')
-        canvas.width = salida
-        canvas.height = salida
-        try {
-          if (!salida) throw new Error('imagen vacía')
-          canvas.getContext('2d').drawImage(img, sx, sy, lado, lado, 0, 0, salida, salida)
-          resolve(canvas.toDataURL('image/jpeg', 0.85))
-        } catch (error) {
-          reject(error)
-        }
-      }
-      img.src = lector.result
-    }
-    lector.readAsDataURL(archivo)
-  })
+// Fotos del equipo: el API guarda direcciones (URL http/https o ruta "/imagenes/..."), no archivos.
+// Un equipo del catálogo sin fotos propias usa su imagen principal como primera foto del formulario.
+function fotosIniciales(existente) {
+  const fotos = (existente?.fotos || []).filter(esUrlImagenValida)
+  if (fotos.length) return fotos.slice(0, MAX_FOTOS)
+  return esUrlImagenValida(existente?.imagen) ? [existente.imagen] : []
+}
+
+// Vista previa: si la dirección no carga, muestra la ilustración de la categoría y avisa.
+function VistaPrevia({ src, alt, categoria }) {
+  const [fallo, setFallo] = useState(false)
+  return (
+    <>
+      <img
+        src={fallo ? imagenCategoria(categoria) : src}
+        alt={alt}
+        referrerPolicy="no-referrer"
+        onError={() => setFallo(true)}
+      />
+      {fallo && <span className="eq-slot__principal eq-slot__aviso" role="status">No se pudo cargar</span>}
+    </>
+  )
 }
 
 export default function EditarEquipo() {
-  const { obtenerProducto } = useEquipo()
   const [params] = useSearchParams()
   const idEditar = params.get('id')
-  const existente = idEditar === null ? null : obtenerProducto(idEditar)
+  // GET /productos/:id al editar: el formulario parte de los datos actuales del API.
+  const detalle = useProductoDetalle(idEditar)
+  const existente = idEditar === null ? null : detalle.producto
 
   if (idEditar !== null && !existente) {
     return (
       <div className="eq-pagina">
         <HeaderEncargado />
         <main className="eq-contenido">
-          <h1 className="eq-titulo">Equipo no encontrado</h1>
+          <h1 className="eq-titulo">{detalle.cargando ? 'Cargando equipo…' : detalle.error ? 'No se pudo cargar el equipo' : 'Equipo no encontrado'}</h1>
+          {detalle.error && <p className="eq-banner" role="alert">{detalle.error}</p>}
           <Link to={RUTA_INVENTARIO}>Volver al inventario</Link>
         </main>
         <FooterEncargado />
@@ -127,7 +125,7 @@ function FormularioEquipo({ existente }) {
           modelo: existente.modelo,
           descripcion: existente.descripcion || '',
           accesorios: [...(existente.accesorios || [])],
-          fotos: [...(existente.fotos || [])]
+          fotos: fotosIniciales(existente)
         }
       : VACIO
   ))
@@ -139,14 +137,12 @@ function FormularioEquipo({ existente }) {
   )
   const [nuevoAccesorio, setNuevoAccesorio] = useState('')
   const [errorAccesorio, setErrorAccesorio] = useState('')
-  const [arrastrando, setArrastrando] = useState(false)
-  const [procesandoFotos, setProcesandoFotos] = useState(false)
-  const inputFotos = useRef(null)
-  const lecturaEnCurso = useRef(false)
+  const [nuevaFoto, setNuevaFoto] = useState('')
+  const [guardando, setGuardando] = useState(false)
 
   const camposConError = Object.keys(ETIQUETAS_CAMPOS).filter((campo) => errores[campo])
   const cantErrores = camposConError.length
-  const cambiosSinGuardar = JSON.stringify(form) !== JSON.stringify(formGuardado) || Boolean(nuevoAccesorio.trim()) || procesandoFotos
+  const cambiosSinGuardar = JSON.stringify(form) !== JSON.stringify(formGuardado) || Boolean(nuevoAccesorio.trim()) || Boolean(nuevaFoto.trim())
 
   function cambiar(campo, valor) {
     const siguiente = { ...form, [campo]: valor }
@@ -193,46 +189,25 @@ function FormularioEquipo({ existente }) {
     setErrorAccesorio('')
   }
 
-  /* ---------- Fotografías desde el equipo del usuario ---------- */
+  /* ---------- Fotografías (por dirección) ---------- */
 
-  async function recibirArchivos(lista) {
-    const archivos = Array.from(lista || [])
-    if (!archivos.length || lecturaEnCurso.current) return
-
-    const validos = archivos.filter((a) =>
-      /\.(jpe?g|png)$/i.test(a.name) && (!a.type || ['image/jpeg', 'image/png'].includes(a.type))
-    )
-    const cupo = Math.max(0, MAX_FOTOS - form.fotos.length)
-    const mensajes = []
-    if (validos.length !== archivos.length) mensajes.push('Solo se aceptan archivos JPG, JPEG o PNG.')
-    if (validos.length > cupo) mensajes.push(`Máximo ${MAX_FOTOS} fotografías por equipo.`)
-
-    const aceptados = validos.slice(0, cupo)
-    setMensajeFotos(mensajes.join(' '))
-    if (!aceptados.length) return
-
-    lecturaEnCurso.current = true
-    setProcesandoFotos(true)
-    const resultados = await Promise.allSettled(aceptados.map(procesarImagen))
-    const imagenes = resultados.filter((r) => r.status === 'fulfilled').map((r) => r.value)
-    if (imagenes.length) {
-      setForm((f) => ({ ...f, fotos: [...f.fotos, ...imagenes].slice(0, MAX_FOTOS) }))
+  function agregarFoto() {
+    const resultado = validarUrlImagen(nuevaFoto)
+    if (!resultado.ok) {
+      setMensajeFotos(resultado.error)
+      return
     }
-    if (imagenes.length !== aceptados.length) mensajes.push('No se pudieron leer algunas fotografías.')
-    setMensajeFotos(mensajes.join(' '))
-    lecturaEnCurso.current = false
-    setProcesandoFotos(false)
-  }
-
-  function alElegir(e) {
-    recibirArchivos(e.target.files)
-    e.target.value = ''
-  }
-
-  function alSoltar(e) {
-    e.preventDefault()
-    setArrastrando(false)
-    recibirArchivos(e.dataTransfer.files)
+    if (form.fotos.length >= MAX_FOTOS) {
+      setMensajeFotos(`Máximo ${MAX_FOTOS} fotografías por equipo.`)
+      return
+    }
+    if (form.fotos.includes(resultado.valor)) {
+      setMensajeFotos('Esa fotografía ya está en la lista.')
+      return
+    }
+    setForm((f) => ({ ...f, fotos: [...f.fotos, resultado.valor] }))
+    setNuevaFoto('')
+    setMensajeFotos('')
   }
 
   function quitarFoto(indice) {
@@ -264,9 +239,9 @@ function FormularioEquipo({ existente }) {
     return e
   }
 
-  function guardarEquipo(evento) {
+  async function guardarEquipo(evento) {
     evento.preventDefault()
-    if (lecturaEnCurso.current) return
+    if (guardando) return
 
     const datos = normalizarFormulario(form)
     const e = validar(datos)
@@ -275,10 +250,22 @@ function FormularioEquipo({ existente }) {
       return
     }
 
-    const resultado = editando ? actualizarProducto(idEditar, datos) : agregarProducto(datos)
+    // POST /productos o PUT /productos/:id
+    let resultado
+    setGuardando(true)
+    try {
+      resultado = editando ? await actualizarProducto(idEditar, datos) : await agregarProducto(datos)
+    } catch (error) {
+      setErrores({ general: error?.message || 'No se pudo guardar el equipo. Inténtalo de nuevo.' })
+      return
+    } finally {
+      setGuardando(false)
+    }
 
     if (!resultado.ok) {
-      setErrores(resultado.errores || {})
+      const { fotos: errorFotos, imagen: errorImagen, ...resto } = resultado.errores || {}
+      if (errorFotos || errorImagen) setMensajeFotos(errorFotos || errorImagen)
+      setErrores(resto)
       return
     }
 
@@ -292,7 +279,6 @@ function FormularioEquipo({ existente }) {
   }
 
   function guardarBorrador() {
-    if (lecturaEnCurso.current) return
     try {
       guardarDato(claveBorrador, JSON.stringify(form))
       setFormGuardado(form)
@@ -459,7 +445,7 @@ function FormularioEquipo({ existente }) {
                       const foto = form.fotos[i]
                       return foto ? (
                         <div key={i} className="eq-slot eq-slot--llena">
-                          <img src={foto} alt={`Fotografía ${i + 1} del equipo`} />
+                          <VistaPrevia key={foto} src={foto} alt={`Fotografía ${i + 1} del equipo`} categoria={form.categoria} />
                           {i === 0 ? (
                             <span className="eq-slot__principal">Principal</span>
                           ) : (
@@ -486,9 +472,8 @@ function FormularioEquipo({ existente }) {
                           key={i}
                           type="button"
                           className="eq-slot eq-slot--vacia"
-                          onClick={() => inputFotos.current?.click()}
+                          onClick={() => document.getElementById('eq-nueva-foto')?.focus()}
                           aria-label="Agregar fotografía"
-                          disabled={procesandoFotos}
                         >
                           <span aria-hidden="true">+</span>
                         </button>
@@ -496,49 +481,48 @@ function FormularioEquipo({ existente }) {
                     })}
                   </div>
 
-                  <div
-                    className={`eq-soltar ${arrastrando ? 'is-arrastrando' : ''}`}
-                    onDragOver={(e) => {
-                      e.preventDefault()
-                      setArrastrando(true)
-                    }}
-                    onDragLeave={() => setArrastrando(false)}
-                    onDrop={alSoltar}
-                  >
-                    <p>Arrastra las fotografías</p>
-                    <p className="eq-soltar__sub">JPG o PNG · encuadre cuadrado · hasta {MAX_FOTOS} fotos</p>
-                    <button
-                      type="button"
-                      className="eq-btn eq-btn--sec eq-btn--chico"
-                      onClick={() => inputFotos.current?.click()}
-                      disabled={procesandoFotos || form.fotos.length >= MAX_FOTOS}
-                    >
-                      Elegir desde tu equipo
-                    </button>
+                  <div className="eq-soltar">
+                    <label className="eq-label" htmlFor="eq-nueva-foto">Dirección de la fotografía</label>
+                    <div className="eq-agregar">
+                      <input
+                        id="eq-nueva-foto"
+                        className={`eq-input ${mensajeFotos ? 'eq-input--error' : ''}`}
+                        type="url"
+                        inputMode="url"
+                        placeholder="https://… o /imagenes/equipos/foto.jpg"
+                        value={nuevaFoto}
+                        maxLength={2048}
+                        onChange={(e) => { setNuevaFoto(e.target.value); setMensajeFotos('') }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            agregarFoto()
+                          }
+                        }}
+                        aria-invalid={Boolean(mensajeFotos)}
+                        aria-describedby={mensajeFotos ? 'eq-ayuda-fotos eq-error-fotos' : 'eq-ayuda-fotos'}
+                        disabled={form.fotos.length >= MAX_FOTOS}
+                      />
+                      <button
+                        type="button"
+                        className="eq-btn eq-btn--sec"
+                        onClick={agregarFoto}
+                        disabled={form.fotos.length >= MAX_FOTOS}
+                      >
+                        Agregar
+                      </button>
+                    </div>
+                    <p className="eq-soltar__sub" id="eq-ayuda-fotos">
+                      URL http(s) o ruta del sitio que empiece con / · hasta {MAX_FOTOS} fotos · no se suben archivos
+                    </p>
                   </div>
                 </div>
 
                 {!form.fotos.length && (
-                  existente?.imagen ? (
-                    <div className="eq-foto-catalogo">
-                      <img src={existente.imagen} alt="" />
-                      <span>Imagen actual del catálogo. Agrega una foto para reemplazarla.</span>
-                    </div>
-                  ) : (
-                    <p className="eq-ayuda">Sin fotografías. La primera será la principal.</p>
-                  )
+                  <p className="eq-ayuda">Sin fotografías: el catálogo mostrará la ilustración de la categoría. La primera foto será la principal.</p>
                 )}
 
-                <input
-                  ref={inputFotos}
-                  type="file"
-                  accept=".jpg,.jpeg,.png,image/jpeg,image/png"
-                  multiple
-                  hidden
-                  onChange={alElegir}
-                />
-                {procesandoFotos && <p className="eq-ayuda" role="status">Procesando fotografías…</p>}
-                {mensajeFotos && <p className="eq-error" role="alert">{mensajeFotos}</p>}
+                {mensajeFotos && <p id="eq-error-fotos" className="eq-error" role="alert">{mensajeFotos}</p>}
               </section>
 
               {cantErrores > 0 && (
@@ -573,11 +557,11 @@ function FormularioEquipo({ existente }) {
                   type="button"
                   className="eq-btn eq-btn--sec"
                   onClick={guardarBorrador}
-                  disabled={procesandoFotos || (Boolean(avisoBorrador) && !avisoBorrador.error && form === formGuardado)}
+                  disabled={guardando || (Boolean(avisoBorrador) && !avisoBorrador.error && form === formGuardado)}
                 >
                   Guardar borrador
                 </button>
-                <button type="submit" className="eq-btn eq-btn--pri" disabled={procesandoFotos}>Guardar equipo</button>
+                <button type="submit" className="eq-btn eq-btn--pri" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar equipo'}</button>
               </div>
               {avisoBorrador && (avisoBorrador.error || form === formGuardado) && (
                 <p className={avisoBorrador.error ? 'eq-banner' : 'eq-aviso'} role={avisoBorrador.error ? 'alert' : 'status'}>
