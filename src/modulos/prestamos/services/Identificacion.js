@@ -1,10 +1,13 @@
-import { operarHu4, leerListaHu4 } from '../../../shared/services/OperacionHu4'
-import { unidadesDisponiblesEnRango } from '../../catalogo/services/CupoEquipo'
+import { operarHu4, leerListaHu4 } from '../../../shared/utils/OperacionHu4'
+// TODO(API): cruce con otra entidad: registrar la entrega comprueba el cupo del equipo; lo validará el servidor en POST /prestamos/:id/entrega.
+import { unidadesDisponiblesEnRango } from '../../equipos/services/CupoEquipo'
 import { datosConstancia } from './Constancias'
-import { obtenerCuenta } from '../../cuentas/services/cuentas'
-import { guardarDato } from '../../../shared/services/almacenamiento'
-import { cambiarEstadoUnidad, obtenerProducto } from '../../catalogo/services/Producto'
-import { diferenciaDias, formatearFecha, hoyISO } from '../../../shared/services/fechas.js'
+// TODO(API): cruce con otra entidad: la entrega guarda los datos del estudiante en la constancia; lo hará el servidor en POST /prestamos/:id/entrega.
+import { obtenerCuenta } from '../../usuarios/services/cuentas'
+import { guardarDato } from '../../../shared/utils/almacenamiento'
+// TODO(API): cruce con otra entidad: entregar/devolver cambia el estado de la unidad; lo hará el servidor en la misma transacción del préstamo.
+import { cambiarEstadoUnidad, obtenerProducto } from '../../equipos/services/Producto'
+import { diferenciaDias, formatearFecha, hoyISO } from '../../../shared/utils/fechas.js'
 // src/modulos/prestamos/services/Identificacion.js
 // Préstamos guardados en localStorage. Se crean al aprobar una solicitud
 // (modal "Aprobar solicitud") y se completan al registrar la entrega.

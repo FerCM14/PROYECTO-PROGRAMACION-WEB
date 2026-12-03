@@ -3,12 +3,12 @@ import { useActualizacion } from '../../../shared/hooks/useActualizacion'
 // Tablero del almacén: métricas por rango de fechas y exportación a CSV.
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import HeaderEncargado from '../../../shared/layout/Header/Header-Encargado'
-import FooterEncargado from '../../../shared/layout/Footer/Footer-Encargado'
-import Operacion from '../../../shared/layout/Operacion'
-import { hoyISO, formatearFecha } from '../../../shared/services/fechas'
-import { COLORES, almacenActual, calcularMetricas, exportarCSV, obtenerPeriodoMetricas, guardarPeriodoMetricas } from '../services/Metricas'
+import HeaderEncargado from '../../../layout/Header/Header-Encargado'
+import FooterEncargado from '../../../layout/Footer/Footer-Encargado'
+import Operacion from '../../../layout/Operacion'
+import { hoyISO, formatearFecha } from '../../../shared/utils/fechas'
 import './Metricas.css'
+import { useReportes } from '../hooks/useReportes'
 
 // Ajusta estas rutas a las de tu proyecto
 const RUTAS = {
@@ -24,15 +24,16 @@ function soles(monto) {
 }
 
 function Metricas() {
+  const { COLORES, almacenActual, calcularMetricas, exportarCSV, obtenerPeriodoMetricas, guardarPeriodoMetricas } = useReportes()
   useActualizacion()
   const navigate = useNavigate()
-  const inicial = useMemo(() => obtenerPeriodoMetricas(), [])
-  const almacen = useMemo(() => almacenActual(), [])
+  const inicial = useMemo(() => obtenerPeriodoMetricas(), [obtenerPeriodoMetricas])
+  const almacen = useMemo(() => almacenActual(), [almacenActual])
 
   const [desde, setDesde] = useState(inicial.desde)
   const [hasta, setHasta] = useState(inicial.hasta)
   const [mensaje, setMensaje] = useState('')
-  useEffect(() => { guardarPeriodoMetricas({desde,hasta}) }, [desde,hasta])
+  useEffect(() => { guardarPeriodoMetricas({desde,hasta}) }, [desde, hasta, guardarPeriodoMetricas])
 
   const rangoValido = Boolean(desde) && Boolean(hasta) && desde <= hasta
   const errorRango =

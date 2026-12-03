@@ -1,12 +1,12 @@
-import { obtenerTodasLasReservas, cancelarReserva } from '../services/Reservas'
 import './Reservas.css'
 import { useState, useEffect } from 'react'
 import { Link, Navigate } from 'react-router-dom'
-import HeaderEstudiante from '../../../shared/layout/Header/Header-Estudiante'
-import FooterEstudiante from '../../../shared/layout/Footer/Footer-Estudiante'
-import Error403 from '../../../shared/pages/403'
-import { obtenerSesion, obtenerCuenta } from '../../cuentas/services/cuentas'
-import { obtenerProducto } from '../../catalogo/services/Producto'
+import HeaderEstudiante from '../../../layout/Header/Header-Estudiante'
+import FooterEstudiante from '../../../layout/Footer/Footer-Estudiante'
+import Error403 from '../../../layout/pages/403'
+import { useReservas } from '../hooks/useReservas'
+import { useUsuario } from '../../usuarios/hooks/useUsuario'
+import { useEquipo } from '../../equipos/hooks/useEquipo'
 
 // Ajusta estas rutas a las de tu router
 const RUTA_CALENDARIO = '/estudiante/calendario'
@@ -46,10 +46,10 @@ function plural(n, singular, pluralTexto) {
 
 /* ---------- Almacenamiento ---------- */
 
-function leerReservas() {
+function leerReservas(obtenerTodasLasReservas) {
   return obtenerTodasLasReservas().map((r) => ({ ...r, equipoId: r.productoId, inicio: r.desde, fin: r.hasta, tipo: 'Reservada' }))
 }
-function guardarReservas(lista) {
+function guardarReservas(lista, { obtenerTodasLasReservas, cancelarReserva }) {
   const ids = new Set(lista.map((r) => r.id))
   obtenerTodasLasReservas().filter((r) => !ids.has(r.id)).forEach((r) => cancelarReserva(r.id))
 }
@@ -61,7 +61,7 @@ function guardarReservas(lista) {
 //  - En espera:  al llegar la fecha de inicio no quedan unidades libres
 //                (cuentan las reservas y préstamos hechos antes que esta)
 //  - Confirmada: el resto
-function calcularEstados(reservas, hoy) {
+function calcularEstados(reservas, hoy, obtenerProducto) {
   const resultado = new Map()
   const porEquipo = new Map()
 
@@ -121,10 +121,13 @@ const CLASE_ESTADO = {
 /* ---------- Página ---------- */
 
 function Reservas() {
+  const { obtenerTodasLasReservas, cancelarReserva: cancelarReservaGuardada } = useReservas()
+  const { obtenerSesion, obtenerCuenta } = useUsuario()
+  const { obtenerProducto } = useEquipo()
   const sesion = obtenerSesion()
   const cuenta = sesion ? obtenerCuenta(sesion.correo) : null
 
-  const [reservas, setReservas] = useState(leerReservas)
+  const [reservas, setReservas] = useState(() => leerReservas(obtenerTodasLasReservas))
   const [aCancelar, setACancelar] = useState(null) // fila pendiente de confirmar
   const [aviso, setAviso] = useState('')
 
@@ -149,7 +152,7 @@ function Reservas() {
   }
 
   const hoy = aISO(new Date())
-  const estados = calcularEstados(reservas, hoy)
+  const estados = calcularEstados(reservas, hoy, obtenerProducto)
 
   // Solo las reservas de este estudiante (los préstamos directos van en Mis solicitudes)
   const filas = reservas
@@ -176,7 +179,7 @@ function Reservas() {
     if (!aCancelar) return
 
     const lista = reservas.filter((r) => r.id !== aCancelar.id)
-    guardarReservas(lista)
+    guardarReservas(lista, { obtenerTodasLasReservas, cancelarReserva: cancelarReservaGuardada })
     setReservas(lista)
     setAviso(
       `Reserva cancelada del ${fechaCorta(aCancelar.inicio)} al ${fechaLarga(aCancelar.fin)}.`

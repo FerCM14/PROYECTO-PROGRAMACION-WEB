@@ -20,13 +20,13 @@ Object.defineProperty(globalThis, 'localStorage', {
   }
 })
 
-const productos = await import('../src/modulos/catalogo/services/Producto.js')
+const productos = await import('../src/modulos/equipos/services/Producto.js')
 const prestamos = await import('../src/modulos/prestamos/services/Identificacion.js')
-const { disponibilidadEquipo, prestamosComprometidos, hayCupoEquipo } = await import('../src/modulos/catalogo/services/CupoEquipo.js')
+const { disponibilidadEquipo, prestamosComprometidos, hayCupoEquipo } = await import('../src/modulos/equipos/services/CupoEquipo.js')
 const { calcularEstados } = await import('../src/modulos/reservas/services/Reservas.js')
-const { consultarReservasUnidad, cambiarEstadoUnidadManual } = await import('../src/modulos/catalogo/services/EstadoUnidad.js')
-const { consultarCupoSolicitud, proximoRangoConCupo } = await import('../src/modulos/catalogo/services/Disponibilidad.js')
-const { hoyISO, sumarDias } = await import('../src/shared/services/fechas.js')
+const { consultarReservasUnidad, cambiarEstadoUnidadManual } = await import('../src/modulos/equipos/services/EstadoUnidad.js')
+const { consultarCupoSolicitud, proximoRangoConCupo } = await import('../src/modulos/equipos/services/Disponibilidad.js')
+const { hoyISO, sumarDias } = await import('../src/shared/utils/fechas.js')
 const guardar = (clave, valor) => localStorage.setItem(clave, JSON.stringify(valor))
 const hoy = hoyISO()
 let serie = 0
@@ -106,7 +106,7 @@ test('penalidades cero y personalizadas, renovación y lectura tras recarga', as
   assert.equal(prestamos.renovarPrestamo('REN-SI', 'inválida').ok, false)
   assert.match(prestamos.errorRenovacionPrestamo(vigente, sumarDias(hoy, 4), sumarDias(hoy, 3)), /venció/)
   assert.deepEqual(prestamos.obtenerPrestamo('HIST'), historico)
-  const recarga = await import('../src/modulos/catalogo/services/Producto.js?recarga')
+  const recarga = await import('../src/modulos/equipos/services/Producto.js?recarga')
   assert.equal(recarga.obtenerProducto(si.id).penalizacion, 12.5)
   assert.equal(recarga.obtenerProducto(no.id).penalizacion, 0)
   assert.equal(recarga.obtenerProducto(si.id).autorizacion, true)
@@ -114,10 +114,12 @@ test('penalidades cero y personalizadas, renovación y lectura tras recarga', as
 })
 
 test('retorno después del login restringido a fichas internas vigentes', () => {
-  const source = readFileSync(new URL('../src/modulos/cuentas/pages/LoginPage.jsx', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../src/modulos/usuarios/pages/LoginPage.jsx', import.meta.url), 'utf8')
   const { code } = transformSync('LoginPage.jsx', source, { jsx: { runtime: 'classic' } })
   const cuerpo = code.replace(/^import .*$/gm, '').replace(/^export default .*$/gm, '')
-  const destino = new Function('obtenerProducto', cuerpo + '\nreturn destinoTrasLogin')(productos.obtenerProducto)
+  // destinoTrasLogin recibe obtenerProducto como parámetro (la página lo toma de useEquipo)
+  const destinoTrasLogin = new Function(cuerpo + '\nreturn destinoTrasLogin')()
+  const destino = (rol, desde) => destinoTrasLogin(rol, desde, productos.obtenerProducto)
   const equipo = crearEquipo(0)
   assert.equal(destino('estudiante', `/equipo/${equipo.id}`), `/catalogo/${equipo.id}`)
   assert.equal(destino('encargado', `/equipo/${equipo.id}`), '/encargado/inventario')
@@ -125,4 +127,31 @@ test('retorno después del login restringido a fichas internas vigentes', () => 
   assert.equal(destino('estudiante', '//externo.test/equipo/1'), '/cuenta')
   assert.ok(productos.eliminarProducto(equipo.id).ok)
   assert.equal(destino('estudiante', `/equipo/${equipo.id}`), '/cuenta')
+})
+
+test('el término buscado en Inicio filtra el catálogo sin importar mayúsculas ni tildes', () => {
+  const source = readFileSync(new URL('../src/modulos/equipos/pages/Catalogo.jsx', import.meta.url), 'utf8')
+  const { code } = transformSync('Catalogo.jsx', source, { jsx: { runtime: 'classic' } })
+  const cuerpo = code.replace(/^import .*$/gm, '').replace(/^export default .*$/gm, '')
+  const filtrarProductos = new Function(cuerpo + '\nreturn filtrarProductos')()
+  const equipo = {
+    PRODUCTOS: productos.PRODUCTOS,
+    obtenerProducto: productos.obtenerProducto,
+    obtenerCategoria: productos.obtenerCategoria,
+    disponibilidadEquipo
+  }
+  const filtros = { categorias: [], disponibilidad: 'todos', duracion: 'sin-limite' }
+  const ids = (q) => filtrarProductos(filtros, q, equipo).map((p) => p.id)
+  const todos = ids('')
+
+  assert.ok(todos.length > 1)
+  assert.deepEqual(ids('OSCILOSCOPIO'), [4])
+  assert.deepEqual(ids('robotica'), ids('Robótica'))
+  assert.ok(ids('robótica').includes(1) && ids('robótica').includes(3)) // nombre y categoría
+  assert.deepEqual(ids('medición').sort(), todos.filter((id) => productos.obtenerProducto(id).categoria === 'medicion').sort())
+  assert.deepEqual(ids('tbs1052b'), [4]) // modelo
+  assert.deepEqual(ids('inv-0009'), [9]) // código
+  assert.deepEqual(ids('kit robotica'), [1, 3]) // varias palabras: nombre + categoría
+  assert.deepEqual(ids('Kit Arduino'), [1])
+  assert.deepEqual(ids('palabra-que-no-existe'), [])
 })

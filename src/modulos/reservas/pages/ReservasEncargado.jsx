@@ -1,18 +1,18 @@
-import HeaderEncargado from '../../../shared/layout/Header/Header-Encargado'
-import FooterEncargado from '../../../shared/layout/Footer/Footer-Encargado'
-import Operacion from '../../../shared/layout/Operacion'
+import HeaderEncargado from '../../../layout/Header/Header-Encargado'
+import FooterEncargado from '../../../layout/Footer/Footer-Encargado'
+import Operacion from '../../../layout/Operacion'
 import { useReservas } from '../hooks/useReservas'
-import { useCatalogo } from '../../catalogo/hooks/useCatalogo'
-import { useCuentas } from '../../cuentas/hooks/useCuentas'
 import { useActualizacion } from '../../../shared/hooks/useActualizacion'
-import '../../cuentas/pages/GestionUsuarios.css'
+import '../../usuarios/pages/GestionUsuarios.css'
+import { useEquipo } from '../../equipos/hooks/useEquipo'
+import { useUsuario } from '../../usuarios/hooks/useUsuario'
 
 const COLUMNAS = ['Reserva', 'Estudiante', 'Equipo', 'Desde', 'Hasta', 'Estado']
 
 export default function ReservasEncargado() {
   const { obtenerTodasLasReservas, calcularEstados } = useReservas()
-  const { obtenerProducto } = useCatalogo()
-  const { obtenerCuenta } = useCuentas()
+  const { obtenerProducto } = useEquipo()
+  const { obtenerCuenta } = useUsuario()
   useActualizacion()
 
   const reservas = obtenerTodasLasReservas()

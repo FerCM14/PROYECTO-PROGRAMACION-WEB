@@ -1,7 +1,9 @@
 import { obtenerPrestamo, obtenerPrestamoDeSolicitud } from './Identificacion'
-import { obtenerCuenta } from '../../cuentas/services/cuentas'
-import { obtenerProducto, RECOJO } from '../../catalogo/services/Producto'
-import { formatearFecha } from '../../../shared/services/fechas'
+// TODO(API): cruce con otra entidad: la constancia incluye datos del estudiante; la generará el servidor (GET /prestamos/:id/constancia).
+import { obtenerCuenta } from '../../usuarios/services/cuentas'
+// TODO(API): cruce con otra entidad: la constancia incluye datos del equipo; la generará el servidor (GET /prestamos/:id/constancia).
+import { obtenerProducto, RECOJO } from '../../equipos/services/Producto'
+import { formatearFecha } from '../../../shared/utils/fechas'
 
 // Se guarda una copia en la entrega; cambios de perfil, equipo o renovaciones
 // posteriores no alteran la constancia que fue emitida.

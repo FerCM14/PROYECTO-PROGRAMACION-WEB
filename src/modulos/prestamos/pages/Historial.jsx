@@ -3,14 +3,12 @@
 // Ruta sugerida: /encargado/usuarios/:correo  (también acepta ?correo=...)
 import { useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import HeaderEncargado from '../../../shared/layout/Header/Header-Encargado'
-import FooterEncargado from '../../../shared/layout/Footer/Footer-Encargado'
-import Operacion from '../../../shared/layout/Operacion'
-import { obtenerCuenta, asignarDeuda, bloquearCuenta, desbloquearCuenta } from '../../cuentas/services/cuentas'
-import { obtenerPrestamos } from '../services/Identificacion'
-import { obtenerDeudas, obtenerDeudasPendientes, totalDeuda, pagarDeuda } from '../services/deudas'
-import { contarRetrasos } from '../services/retrasos'
+import HeaderEncargado from '../../../layout/Header/Header-Encargado'
+import FooterEncargado from '../../../layout/Footer/Footer-Encargado'
+import Operacion from '../../../layout/Operacion'
 import './Historial.css'
+import { useUsuario } from '../../usuarios/hooks/useUsuario'
+import { usePrestamo } from '../hooks/usePrestamo'
 
 const MS_DIA = 1000 * 60 * 60 * 24
 
@@ -47,7 +45,7 @@ function diasRetrasoDe(p) {
   return Math.max(0, Math.round((hoy - parsear(p.hasta)) / MS_DIA))
 }
 
-function cargar(correo) {
+function cargar(correo, { obtenerCuenta, obtenerDeudas, obtenerDeudasPendientes, obtenerPrestamos, totalDeuda, contarRetrasos }) {
   const cuenta = obtenerCuenta(correo)
   if (!cuenta) return null
 
@@ -89,6 +87,8 @@ function cargar(correo) {
 }
 
 function Historial() {
+  const { obtenerCuenta, asignarDeuda, bloquearCuenta, desbloquearCuenta } = useUsuario()
+  const { obtenerPrestamos, obtenerDeudas, obtenerDeudasPendientes, totalDeuda, pagarDeuda, contarRetrasos } = usePrestamo()
   const navigate = useNavigate()
   const { correo: correoRuta } = useParams()
   const [params] = useSearchParams()
@@ -98,7 +98,9 @@ function Historial() {
   const [mensaje, setMensaje] = useState('')
 
   // `version` fuerza a leer de nuevo los datos después de una acción
-  const datos = version >= 0 && correo ? cargar(correo) : null
+  const datos = version >= 0 && correo
+    ? cargar(correo, { obtenerCuenta, obtenerDeudas, obtenerDeudasPendientes, obtenerPrestamos, totalDeuda, contarRetrasos })
+    : null
 
   const recargar = (texto) => {
     setMensaje(texto)

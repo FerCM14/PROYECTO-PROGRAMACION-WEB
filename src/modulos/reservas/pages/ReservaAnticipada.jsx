@@ -1,15 +1,15 @@
-import { obtenerSesion } from '../../cuentas/services/cuentas'
 // src/modulos/reservas/pages/ReservaAnticipada.jsx
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { PRODUCTOS } from '../../catalogo/services/Producto'
-import { obtenerReservas, obtenerTodasLasReservas, calcularEstados, cancelarReserva } from '../services/Reservas'
-import HeaderEstudiante from '../../../shared/layout/Header/Header-Estudiante'
-import FooterEstudiante from '../../../shared/layout/Footer/Footer-Estudiante'
+import HeaderEstudiante from '../../../layout/Header/Header-Estudiante'
+import FooterEstudiante from '../../../layout/Footer/Footer-Estudiante'
 import './ReservaAnticipada.css'
+import { useUsuario } from '../../usuarios/hooks/useUsuario'
+import { useEquipo } from '../../equipos/hooks/useEquipo'
+import { useReservas } from '../hooks/useReservas'
 
 // Estudiante en sesión. Reemplaza por tu sesión real si ya la tienes.
-const estudianteActual = () => obtenerSesion() || { correo: '' }
+const estudianteActual = (obtenerSesion) => obtenerSesion() || { correo: '' }
 
 /* ---------- Utilidades ---------- */
 
@@ -62,7 +62,10 @@ function ModalCancelar({ reserva, onMantener, onConfirmar }) {
 /* ---------- Página ---------- */
 
 export default function ReservaAnticipada() {
-  const ESTUDIANTE = estudianteActual()
+  const { obtenerSesion } = useUsuario()
+  const { PRODUCTOS } = useEquipo()
+  const { obtenerReservas, obtenerTodasLasReservas, calcularEstados, cancelarReserva } = useReservas()
+  const ESTUDIANTE = estudianteActual(obtenerSesion)
   const navigate = useNavigate()
   const [version, setVersion] = useState(0)
   const [porCancelar, setPorCancelar] = useState(null)

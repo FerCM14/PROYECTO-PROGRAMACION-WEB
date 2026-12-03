@@ -1,23 +1,23 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import HeaderEncargado from '../../../shared/layout/Header/Header-Encargado'
-import FooterEncargado from '../../../shared/layout/Footer/Footer-Encargado'
-import Operacion from '../../../shared/layout/Operacion'
-import { useCatalogo } from '../../catalogo/hooks/useCatalogo'
-import { calcularRanking } from '../services/Ranking'
-import { obtenerPeriodoMetricas, guardarPeriodoMetricas, MESES } from '../services/Metricas'
-import { formatearFecha } from '../../../shared/services/fechas'
+import HeaderEncargado from '../../../layout/Header/Header-Encargado'
+import FooterEncargado from '../../../layout/Footer/Footer-Encargado'
+import Operacion from '../../../layout/Operacion'
+import { formatearFecha } from '../../../shared/utils/fechas'
 import { useActualizacion } from '../../../shared/hooks/useActualizacion'
 import './Ranking.css'
+import { useEquipo } from '../../equipos/hooks/useEquipo'
+import { useReportes } from '../hooks/useReportes'
 
 const colores = ['#d9a600', '#3974ad', '#195662', '#73a880', '#9765aa', '#df8650']
 const ALTURA_GRAFICO = 160
 
 export default function Ranking() {
-  const { CATEGORIAS } = useCatalogo()
+  const { calcularRanking, obtenerPeriodoMetricas, guardarPeriodoMetricas, MESES } = useReportes()
+  const { CATEGORIAS } = useEquipo()
   useActualizacion()
   const [periodo, setPeriodo] = useState(obtenerPeriodoMetricas)
-  useEffect(() => { guardarPeriodoMetricas(periodo) }, [periodo])
+  useEffect(() => { guardarPeriodoMetricas(periodo) }, [periodo, guardarPeriodoMetricas])
   const [categoria, setCategoria] = useState('')
 
   const valido = periodo.desde && periodo.hasta && periodo.desde <= periodo.hasta

@@ -1,4 +1,4 @@
-import { guardarDato } from '../../../shared/services/almacenamiento'
+import { guardarDato } from '../../../shared/utils/almacenamiento'
 // Base de datos de retrasos por cuenta (localStorage).
 // Forma: { "correo@aloe.ulima.edu.pe": [ { codigo, dias, fecha }, ... ] }
 

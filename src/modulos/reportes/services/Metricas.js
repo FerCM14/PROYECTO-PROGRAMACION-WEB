@@ -1,13 +1,17 @@
-import { guardarDato } from '../../../shared/services/almacenamiento'
-import { obtenerInventario } from '../../catalogo/services/Inventario'
+import { guardarDato } from '../../../shared/utils/almacenamiento'
+// TODO(API): cruce con otra entidad: las métricas agregan varias entidades; las calculará el servidor (GET /reportes/metricas).
+import { obtenerInventario } from '../../equipos/services/Inventario'
 // src/modulos/reportes/services/Metricas.js
 // Cálculo de las métricas del Tablero y exportación a CSV.
 // Usa: Prestamos.js, Cuentas.js, Deudas.js y Fechas.js (el archivo de fechas y disponibilidad).
 
+// TODO(API): cruce con otra entidad: las métricas agregan varias entidades; las calculará el servidor (GET /reportes/metricas).
 import { obtenerPrestamos } from '../../prestamos/services/Identificacion'
-import { obtenerCuenta, obtenerSesion } from '../../cuentas/services/cuentas'
+// TODO(API): cruce con otra entidad: las métricas agregan varias entidades; las calculará el servidor (GET /reportes/metricas).
+import { obtenerCuenta, obtenerSesion } from '../../usuarios/services/cuentas'
+// TODO(API): cruce con otra entidad: las métricas agregan varias entidades; las calculará el servidor (GET /reportes/metricas).
 import { PENALIDAD_POR_DIA } from '../../prestamos/services/deudas'
-import { hoyISO, sumarDias, diferenciaDias, formatearFecha } from '../../../shared/services/fechas'
+import { hoyISO, sumarDias, diferenciaDias, formatearFecha } from '../../../shared/utils/fechas'
 
 /* Colores de los números, barras y bordes del tablero */
 export const COLORES = {

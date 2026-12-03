@@ -1,15 +1,13 @@
-import { registrarRetraso } from '../services/retrasos'
-import { registrarDeuda } from '../services/deudas'
 // src/modulos/prestamos/pages/Devoluciones.jsx
 import { useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import HeaderEncargado from '../../../shared/layout/Header/Header-Encargado'
-import FooterEncargado from '../../../shared/layout/Footer/Footer-Encargado'
-import Operacion from '../../../shared/layout/Operacion'
-import { errorRenovacionPrestamo, limiteRenovacion, obtenerPrestamo, registrarDevolucion, renovarPrestamo } from '../services/Identificacion'
-import { obtenerCuenta, asignarDeuda } from '../../cuentas/services/cuentas'
-import { cambiarEstadoUnidad } from '../../catalogo/services/Producto'
+import HeaderEncargado from '../../../layout/Header/Header-Encargado'
+import FooterEncargado from '../../../layout/Footer/Footer-Encargado'
+import Operacion from '../../../layout/Operacion'
 import './Devoluciones.css'
+import { usePrestamo } from '../hooks/usePrestamo'
+import { useUsuario } from '../../usuarios/hooks/useUsuario'
+import { useEquipo } from '../../equipos/hooks/useEquipo'
 
 const MS_DIA = 1000 * 60 * 60 * 24
 const TARIFA_DIA = 15
@@ -61,7 +59,7 @@ function soles(monto) {
   return `S/ ${monto.toFixed(2)}`
 }
 
-function nombreEstudiante(correo) {
+function nombreEstudiante(correo, obtenerCuenta) {
   const cuenta = obtenerCuenta(correo)
   return cuenta ? `${cuenta.nombres} ${cuenta.apellidos}`.trim() : correo
 }
@@ -73,6 +71,9 @@ const ESTADOS = [
 ]
 
 function Devoluciones() {
+  const { registrarRetraso, registrarDeuda, errorRenovacionPrestamo, limiteRenovacion, obtenerPrestamo, registrarDevolucion, renovar: renovarPrestamo } = usePrestamo()
+  const { obtenerCuenta, asignarDeuda } = useUsuario()
+  const { cambiarEstadoUnidad } = useEquipo()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const inputFotos = useRef(null)
@@ -307,7 +308,7 @@ function Devoluciones() {
                   <div className="dv-datos">
                     <div>
                       <span className="dv-dato-etiqueta">Estudiante</span>
-                      <span className="dv-dato-valor">{nombreEstudiante(prestamo.correo)}</span>
+                      <span className="dv-dato-valor">{nombreEstudiante(prestamo.correo, obtenerCuenta)}</span>
                     </div>
                     <div>
                       <span className="dv-dato-etiqueta">Equipo y unidad</span>
@@ -553,7 +554,7 @@ function Devoluciones() {
             </h3>
             <p className="dv-modal-sub">
               <span className="dv-mono">{prestamo.codigo}</span> · {prestamo.equipo || 'Equipo'} ·{' '}
-              {nombreEstudiante(prestamo.correo)}
+              {nombreEstudiante(prestamo.correo, obtenerCuenta)}
             </p>
 
             <div className="dv-modal-campos">

@@ -1,10 +1,9 @@
-import HeaderVisitante from '../../../shared/layout/Header/Header-Visitante'
-import FooterVisitante from '../../../shared/layout/Footer/Footer-Visitante'
+import { HeaderSegunSesion, FooterSegunSesion } from '../../../layout/SegunSesion'
 import './ReglasPrestamo.css'
 
 export default function ReglasPrestamo() {
   return <>
-    <HeaderVisitante />
+    <HeaderSegunSesion />
     <main className="reglas-prestamo">
       <h1>Reglas del préstamo</h1>
       <p>Consulta las condiciones de cada equipo en el catálogo antes de enviar una solicitud.</p>
@@ -17,6 +16,6 @@ export default function ReglasPrestamo() {
       <h2>Consultas</h2>
       <p>Para aclarar las condiciones del préstamo, contacta al almacén: <a href="mailto:almacen.equipos@ulima.edu.pe">almacen.equipos@ulima.edu.pe</a>.</p>
     </main>
-    <FooterVisitante />
+    <FooterSegunSesion />
   </>
 }

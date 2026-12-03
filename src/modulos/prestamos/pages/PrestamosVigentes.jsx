@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { useActualizacion } from '../../../shared/hooks/useActualizacion'
 // src/modulos/prestamos/pages/PrestamosVigentes.jsx
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import HeaderEncargado from '../../../shared/layout/Header/Header-Encargado'
-import FooterEncargado from '../../../shared/layout/Footer/Footer-Encargado'
-import Operacion from '../../../shared/layout/Operacion'
-import { obtenerPrestamos } from '../services/Identificacion'
-import { obtenerCuenta } from '../../cuentas/services/cuentas'
+import HeaderEncargado from '../../../layout/Header/Header-Encargado'
+import FooterEncargado from '../../../layout/Footer/Footer-Encargado'
+import Operacion from '../../../layout/Operacion'
 import './PrestamosVigentes.css'
+import { usePrestamo } from '../hooks/usePrestamo'
+import { useUsuario } from '../../usuarios/hooks/useUsuario'
 
 const MS_DIA = 1000 * 60 * 60 * 24
 
@@ -31,26 +31,26 @@ function formatearFecha(texto) {
   return `${dia}/${mes}/${anio}`
 }
 
-function nombreEstudiante(correo) {
+function nombreEstudiante(correo, obtenerCuenta) {
   const cuenta = obtenerCuenta(correo)
   if (!cuenta) return correo
   return `${cuenta.nombres} ${cuenta.apellidos}`.trim()
 }
 
-function clasificar(busqueda) {
+function clasificar(busqueda, { obtenerPrestamos, obtenerCuenta }) {
   const ahora = new Date()
   const hoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate())
 
   const vigentes = obtenerPrestamos()
     .filter((p) => p.estado === 'Entregado')
-    .filter((p) => `${p.codigo} ${p.unidad} ${p.equipo} ${nombreEstudiante(p.correo)}`.toLowerCase().includes(busqueda.trim().toLowerCase()))
+    .filter((p) => `${p.codigo} ${p.unidad} ${p.equipo} ${nombreEstudiante(p.correo, obtenerCuenta)}`.toLowerCase().includes(busqueda.trim().toLowerCase()))
     .map((p) => {
       const dias = Math.round((parsearFecha(p.hasta) - hoy) / MS_DIA)
       return {
         codigo: p.codigo,
         unidad: p.unidad,
         vencimiento: p.hasta,
-        estudiante: nombreEstudiante(p.correo),
+        estudiante: nombreEstudiante(p.correo, obtenerCuenta),
         dias
       }
     })
@@ -65,12 +65,14 @@ function clasificar(busqueda) {
 }
 
 function PrestamosVigentes() {
+  const { obtenerPrestamos } = usePrestamo()
+  const { obtenerCuenta } = useUsuario()
   const navigate = useNavigate()
   const [busqueda, setBusqueda] = useState('')
   const [parametros] = useSearchParams()
   const soloVencidos = parametros.get('vencidos') === '1'
   useActualizacion()
-  const { vencidos, hoy, enCurso, total } = clasificar(busqueda)
+  const { vencidos, hoy, enCurso, total } = clasificar(busqueda, { obtenerPrestamos, obtenerCuenta })
 
   const registrarDevolucion = (codigo) =>
     navigate(`${RUTAS.devoluciones}?prestamo=${codigo}`)

@@ -1,34 +1,34 @@
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 
-import RutaProtegida from './shared/components/RutaProtegida.jsx'
-import Error403 from './shared/pages/403.jsx'
-import NotFound from './shared/pages/404.jsx'
+import RutaProtegida from './modulos/usuarios/components/RutaProtegida.jsx'
+import Error403 from './layout/pages/403.jsx'
+import NotFound from './layout/pages/404.jsx'
 
 // INICIO
 import Inicio from './modulos/inicio/pages/Inicio.jsx'
 import ReglasPrestamo from './modulos/inicio/pages/ReglasPrestamo.jsx'
 
-// CUENTAS
-import LoginPage from './modulos/cuentas/pages/LoginPage.jsx'
-import Register from './modulos/cuentas/pages/RegisterPage.jsx'
-import RecuperarContrasena from './modulos/cuentas/pages/Recuperar.jsx'
-import MiCuenta from './modulos/cuentas/pages/Cuenta.jsx'
-import CuentaEncargado from './modulos/cuentas/pages/CuentaEncargado.jsx'
-import RegistroEncargado from './modulos/cuentas/pages/RegistroEncargado.jsx'
-import GestionUsuarios from './modulos/cuentas/pages/GestionUsuarios.jsx'
+// USUARIOS
+import LoginPage from './modulos/usuarios/pages/LoginPage.jsx'
+import Register from './modulos/usuarios/pages/RegisterPage.jsx'
+import RecuperarContrasena from './modulos/usuarios/pages/Recuperar.jsx'
+import MiCuenta from './modulos/usuarios/pages/Cuenta.jsx'
+import CuentaEncargado from './modulos/usuarios/pages/CuentaEncargado.jsx'
+import RegistroEncargado from './modulos/usuarios/pages/RegistroEncargado.jsx'
+import GestionUsuarios from './modulos/usuarios/pages/GestionUsuarios.jsx'
 
-// CATÁLOGO
-import Catalogo from './modulos/catalogo/pages/Catalogo.jsx'
-import DetallesEquipo from './modulos/catalogo/pages/DetallesEquipo.jsx'
-import FichaPublica from './modulos/catalogo/pages/FichaPublica.jsx'
-import Inventario from './modulos/catalogo/pages/Inventario.jsx'
-import EditarEquipo from './modulos/catalogo/pages/EditarEquipo.jsx'
-import CondicionPrestamo from './modulos/catalogo/pages/CondicionPrestamo.jsx'
+// EQUIPOS
+import Catalogo from './modulos/equipos/pages/Catalogo.jsx'
+import DetallesEquipo from './modulos/equipos/pages/DetallesEquipo.jsx'
+import FichaPublica from './modulos/equipos/pages/FichaPublica.jsx'
+import Inventario from './modulos/equipos/pages/Inventario.jsx'
+import EditarEquipo from './modulos/equipos/pages/EditarEquipo.jsx'
+import CondicionPrestamo from './modulos/equipos/pages/CondicionPrestamo.jsx'
 
-// SOLICITUDES
-import FormularioSolicitud from './modulos/solicitudes/pages/FormularioSolicitud.jsx'
-import Solicitudes from './modulos/solicitudes/pages/Solicitudes.jsx'
-import ListaEspera from './modulos/solicitudes/pages/ListaEspera.jsx'
+// PRÉSTAMOS (solicitud, aprobación, entrega y devolución)
+import FormularioSolicitud from './modulos/prestamos/pages/FormularioSolicitud.jsx'
+import Solicitudes from './modulos/prestamos/pages/Solicitudes.jsx'
+import ListaEspera from './modulos/prestamos/pages/ListaEspera.jsx'
 
 // RESERVAS
 import ReservaAnticipada from './modulos/reservas/pages/ReservaAnticipada.jsx'
@@ -36,11 +36,8 @@ import Reservas from './modulos/reservas/pages/Reservas.jsx'
 import Calendario from './modulos/reservas/pages/Calendario.jsx'
 import ReservasEncargado from './modulos/reservas/pages/ReservasEncargado.jsx'
 
-// APROBACIONES
-import { AprobacionesProvider } from './modulos/aprobaciones/context/AprobacionesContext.jsx'
-import AprobacionEntrega from './modulos/aprobaciones/pages/AprobacionEntrega.jsx'
+import AprobacionEntrega from './modulos/prestamos/pages/AprobacionEntrega.jsx'
 
-// PRÉSTAMOS
 import RegistroEntrega from './modulos/prestamos/pages/RegistroEntrega.jsx'
 import PrestamosVigentes from './modulos/prestamos/pages/PrestamosVigentes.jsx'
 import Devoluciones from './modulos/prestamos/pages/Devoluciones.jsx'
@@ -85,10 +82,7 @@ const router = createBrowserRouter([
   {
     element: <RutaProtegida roles={['encargado']} />,
     children: [
-      {
-        path: '/encargado/aprobacion-entrega',
-        element: <AprobacionesProvider><AprobacionEntrega /></AprobacionesProvider>,
-      },
+      { path: '/encargado/aprobacion-entrega', element: <AprobacionEntrega /> },
       { path: '/encargado/condicion-prestamo', element: <CondicionPrestamo /> },
       { path: '/encargado/devoluciones', element: <Devoluciones /> },
       { path: '/encargado/editar-equipo', element: <EditarEquipo /> },

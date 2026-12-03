@@ -1,19 +1,23 @@
-# Organización del frontend por contextos
+# Organización del frontend por entidades
 
-El código de `src/` se agrupa por flujo funcional (contexto). Como no se recibieron códigos oficiales de historias de usuario, cada módulo reúne las historias de un mismo flujo.
+Arquitectura: **VISTAS → CONTEXTOS (uno por entidad) → servicios / API**.
 
 ```
 src/
-├── main.jsx          Monta los proveedores globales y siembra los datos de demostración
-├── App.jsx           Define las rutas (públicas, de estudiante y de encargado)
-├── shared/           Lo que usan varios módulos
-│   ├── components/   RutaProtegida, ConstanciaEntrega
-│   ├── layout/       Header/, Footer/ y Operacion (menú lateral del encargado)
-│   ├── pages/        403 y 404
-│   ├── context/      DatosContext (señal de actualización)
-│   ├── hooks/        useActualizacion, usePanelEncargado
-│   └── services/     almacenamiento, fechas, OperacionHu4, generarPdf, Panelencargado
-└── modulos/<contexto>/
+├── main.jsx          Monta los proveedores y siembra los datos de demostración
+├── App.jsx           Define las 33 rutas (públicas, de estudiante y de encargado)
+├── layout/           Estructura de la aplicación
+│   ├── Header/       Cabeceras (visitante, estudiante, encargado) y MenuCuenta
+│   ├── Footer/       Pies de página
+│   ├── Operacion.jsx Menú lateral del encargado (lee datos con hooks)
+│   ├── SegunSesion.jsx Cabecera y pie según el rol con sesión (Inicio, Reglas)
+│   └── pages/        403 y 404
+├── shared/           Piezas sin entidad
+│   ├── components/   ConstanciaEntrega (+ su .css)
+│   ├── hooks/        useActualizacion, useUltimaSincronizacion
+│   └── utils/        almacenamiento, fechas, fechasCalendario, generarPdf,
+│                     imagenes, OperacionHu4, sincronizacion
+└── modulos/<entidad>/
     ├── context/      Contexto y proveedor (XContext.jsx)
     ├── hooks/        Hook que consume el contexto (useX.js)
     ├── services/     Reglas de negocio y persistencia en localStorage
@@ -21,29 +25,46 @@ src/
     └── components/   Piezas reutilizables dentro del módulo
 ```
 
-| Módulo | Historias | Hook | Pantallas |
+## Entidades y contextos
+
+| Módulo | Contexto / hook | Endpoints previstos | Pantallas |
 | --- | --- | --- | --- |
-| inicio | Portada y reglas de préstamo | — | Inicio, ReglasPrestamo |
-| cuentas | Iniciar/cerrar sesión, registrar cuentas, editar perfil, cambiar contraseña y gestionar usuarios | useAuth, useCuentas | LoginPage, RegisterPage, Recuperar, Cuenta, CuentaEncargado, RegistroEncargado, GestionUsuarios |
-| catalogo | Consultar equipos, registrar/editar equipo, imágenes, unidades y condiciones de préstamo | useCatalogo | Catalogo, DetallesEquipo, FichaPublica, Inventario, EditarEquipo, CondicionPrestamo |
-| solicitudes | Registrar, consultar y retirar solicitudes; lista de espera | useSolicitudes | FormularioSolicitud, Solicitudes, ListaEspera |
-| reservas | Registrar, consultar y cancelar reservas y calcular su estado | useReservas | ReservaAnticipada, Reservas, Calendario, ReservasEncargado |
-| aprobaciones | Filtrar bandeja, aprobar, rechazar y proponer fechas | useAprobaciones | AprobacionEntrega |
-| prestamos | Registrar entrega, renovar, registrar devolución, deudas, retrasos y constancias | usePrestamos | RegistroEntrega, PrestamosVigentes, Devoluciones, Historial |
-| reportes | Métricas del almacén y ranking de usuarios | — | Metricas, Ranking |
+| equipos | `EquipoContext` / `useEquipo` | `/productos`, `/equipos` | Catalogo, DetallesEquipo, FichaPublica, Inventario, EditarEquipo, CondicionPrestamo |
+| usuarios | `UsuarioContext` / `useUsuario` | `/auth`, `/usuarios` | LoginPage, RegisterPage, Recuperar, Cuenta, CuentaEncargado, RegistroEncargado, GestionUsuarios (+ `RutaProtegida`) |
+| prestamos | `PrestamoContext` / `usePrestamo` | `/prestamos` | FormularioSolicitud, Solicitudes, ListaEspera, AprobacionEntrega, RegistroEntrega, PrestamosVigentes, Devoluciones, Historial |
+| reservas | `ReservasContext` / `useReservas` | `/reservas` | ReservaAnticipada, Reservas, Calendario, ReservasEncargado |
+| reportes | `ReportesContext` / `useReportes` | `/reportes` | Metricas, Ranking |
+| inicio | — (contenido estático en `contenido/`) | — | Inicio, ReglasPrestamo |
+
+Reservas y reportes se mantienen aparte: no se mezclan con Equipo, Usuario ni Préstamo.
+
+Cada contexto expone operaciones con nombre de dominio que corresponden a un endpoint, por ejemplo:
+
+- `usePrestamo`: `solicitar`, `retirar`, `aprobar`, `rechazar`, `reprogramar`, `registrarEntrega`, `renovar`, `registrarDevolucion`.
+- `useEquipo`: `registrarEquipo`, `actualizarEquipo`, `eliminarEquipo`, `guardarCondiciones`, `registrarUnidad`, `cambiarEstadoUnidad`.
+- `useUsuario`: `iniciarSesion`, `cerrarSesion`, `registrarCuenta`, `actualizarPerfil`, `cambiarContrasena`, `restablecerContrasena`, `bloquearCuenta`, `registrarEncargado`.
+
+## Historias de usuario
+
+| HU | Tema | Módulos |
+| --- | --- | --- |
+| HU-1 | Cuenta y acceso | usuarios |
+| HU-2 | Inventario | equipos |
+| HU-3 | Catálogo y solicitud | equipos, prestamos |
+| HU-4 | Aprobación y entrega | prestamos |
+| HU-5 | Devoluciones | prestamos |
+| HU-6 | Reservas | reservas |
+| HU-7 | Métricas y usuarios | reportes, usuarios |
 
 ## Reglas de dependencia
 
-- Una página importa los hooks y servicios de su propio módulo y, si los necesita, los de otros módulos o de `shared/`.
-- `shared/` no importa pantallas de los módulos. Sí usa sus hooks y servicios: el layout, `RutaProtegida` y `403` usan `useAuth`/`useCuentas`; `Operacion` usa los hooks de solicitudes, préstamos, cuentas y reservas; `Panelencargado.js` lee encargados de `modulos/cuentas/services`. `ConstanciaEntrega` reutiliza los estilos de `modulos/prestamos/pages/RegistroEntrega.css`.
-- Los servicios no importan React. Los hooks viven en `hooks/`.
+- Las páginas y componentes de `modulos/`, `layout/` y `shared/` **no importan `services/`**: solo hooks. Una vista que necesita dos entidades usa dos hooks (por ejemplo `useEquipo()` y `usePrestamo()`).
+- Un contexto solo importa los servicios de su propia entidad.
+- `shared/` no importa nada de `modulos/` ni de `layout/`.
+- Los servicios no importan React. Cuando una regla cruza entidades (por ejemplo, el cupo de un equipo depende de los préstamos activos), el import lleva un comentario `TODO(API)`: esa regla pasará al servidor cuando exista la API.
 
 ## Notas
 
-Los proveedores globales se montan en `main.jsx`. `AprobacionesProvider` se monta solo en la ruta de la bandeja (`/encargado/aprobacion-entrega`, en `App.jsx`). Cada contexto expone las operaciones de su historia y actualiza a sus consumidores al modificar datos. Los servicios conservan las reglas y la persistencia en localStorage; las funciones ajenas a React pueden seguir usándolos directamente. La migración de consumidores es gradual: no todas las pantallas consumen aún estos hooks.
+Los proveedores se montan en `main.jsx` (Usuario → Equipo → Préstamo → Reservas → Reportes). No hay un contexto genérico de "datos": cada contexto de entidad llama a `useActualizacion()` y se vuelve a pintar (junto con sus consumidores) cuando cambian los datos guardados.
 
-DatosContext es infraestructura compartida para detectar cambios de las operaciones antiguas. No representa una historia de usuario. AuthContext conserva la sesión; CuentasContext agrupa operaciones de registro y administración.
-
-DatosContext escucha notificaciones de escritura (`datos-actualizados`), cambios de otra pestaña y retorno del foco; no revisa localStorage con temporizadores. Las escrituras se centralizan en `shared/services/almacenamiento.js`.
-
-Los .bak y scripts Python no son contextos ni dependencias de ejecución.
+`useActualizacion` (en `shared/hooks`) es infraestructura, no una entidad. Escucha notificaciones de escritura (`datos-actualizados`), cambios de otra pestaña y el retorno del foco; no revisa localStorage con temporizadores. Las escrituras se centralizan en `shared/utils/almacenamiento.js`.

@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { descargarConstanciaPdf } from '../services/generarPdf'
-import '../../modulos/prestamos/pages/RegistroEntrega.css'
+import { descargarConstanciaPdf } from '../utils/generarPdf'
+import './ConstanciaEntrega.css'
 
 export default function ConstanciaEntrega({ datos }) {
   const [aviso, setAviso] = useState('')

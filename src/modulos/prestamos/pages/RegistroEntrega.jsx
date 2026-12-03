@@ -2,16 +2,14 @@
 // Ruta sugerida: /registro-entrega/:codigo   (codigo = código de préstamo, ej. PRE-2026-0001)
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useCuentas } from '../../cuentas/hooks/useCuentas'
-import { useSolicitudes } from '../../solicitudes/hooks/useSolicitudes'
-import { usePrestamos } from '../hooks/usePrestamos'
-import { useCatalogo } from '../../catalogo/hooks/useCatalogo'
 import ConstanciaEntrega from '../../../shared/components/ConstanciaEntrega'
-import { datosConstancia } from '../services/Constancias'
-import HeaderEncargado from '../../../shared/layout/Header/Header-Encargado'
-import Operacion from '../../../shared/layout/Operacion'
-import FooterEncargado from '../../../shared/layout/Footer/Footer-Encargado'
+import HeaderEncargado from '../../../layout/Header/Header-Encargado'
+import Operacion from '../../../layout/Operacion'
+import FooterEncargado from '../../../layout/Footer/Footer-Encargado'
 import './RegistroEntrega.css'
+import { usePrestamo } from '../hooks/usePrestamo'
+import { useEquipo } from '../../equipos/hooks/useEquipo'
+import { useUsuario } from '../../usuarios/hooks/useUsuario'
 
 // Rutas del encargado
 const RUTA_BANDEJA = '/encargado/aprobacion-entrega'
@@ -27,10 +25,9 @@ const fmtFecha = (iso) => {
 
 
 export default function RegistroEntrega() {
-  const { obtenerPrestamo, registrarEntrega } = usePrestamos()
-  const { obtenerTodasLasSolicitudes } = useSolicitudes()
-  const { obtenerProducto } = useCatalogo()
-  const { obtenerCuenta } = useCuentas()
+  const { datosConstancia, obtenerPrestamo, registrarEntrega, obtenerTodasLasSolicitudes } = usePrestamo()
+  const { obtenerProducto } = useEquipo()
+  const { obtenerCuenta } = useUsuario()
   const params = useParams()
   const codigo =
     params.codigo ||

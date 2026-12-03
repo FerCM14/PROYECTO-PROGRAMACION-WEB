@@ -1,9 +1,14 @@
-import { obtenerInventario } from '../../catalogo/services/Inventario'
-import { obtenerTodasLasSolicitudes, ultimaSolicitudProducto } from '../../solicitudes/services/Solicitudes'
-import { obtenerCuentas } from '../../cuentas/services/cuentas'
+// TODO(API): cruce con otra entidad: el ranking agrega varias entidades; lo calculará el servidor (GET /reportes/ranking).
+import { obtenerInventario } from '../../equipos/services/Inventario'
+// TODO(API): cruce con otra entidad: el ranking agrega varias entidades; lo calculará el servidor (GET /reportes/ranking).
+import { obtenerTodasLasSolicitudes, ultimaSolicitudProducto } from '../../prestamos/services/Solicitudes'
+// TODO(API): cruce con otra entidad: el ranking agrega varias entidades; lo calculará el servidor (GET /reportes/ranking).
+import { obtenerCuentas } from '../../usuarios/services/cuentas'
+// TODO(API): cruce con otra entidad: el ranking agrega varias entidades; lo calculará el servidor (GET /reportes/ranking).
 import { obtenerPrestamos } from '../../prestamos/services/Identificacion'
+// TODO(API): cruce con otra entidad: el ranking agrega varias entidades; lo calculará el servidor (GET /reportes/ranking).
 import { obtenerRetrasos } from '../../prestamos/services/retrasos'
-import { hoyISO, diferenciaDias } from '../../../shared/services/fechas'
+import { hoyISO, diferenciaDias } from '../../../shared/utils/fechas'
 export function calcularRanking({ desde, hasta, categoria = '' }) {
   const productos = obtenerInventario().filter((p) => !categoria || p.categoria === categoria)
   const todas = obtenerTodasLasSolicitudes()

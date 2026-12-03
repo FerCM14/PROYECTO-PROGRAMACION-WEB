@@ -1,4 +1,4 @@
-import { guardarDato } from '../../../shared/services/almacenamiento'
+import { guardarDato } from '../../../shared/utils/almacenamiento'
 // src/modulos/reservas/services/Reservas.js
 // Registro de reservas anticipadas (el mismo que alimenta el calendario de
 // ocupación). Se guarda en localStorage.
@@ -10,8 +10,10 @@ import { guardarDato } from '../../../shared/services/almacenamiento'
 //   - En espera  -> no hay unidades libres; entra a la cola del producto
 // Si alguien cancela, la cola avanza sola porque todo se recalcula.
 
-import { obtenerProducto } from '../../catalogo/services/Producto'
-import { hayCupoEquipo, prestamosComprometidos } from '../../catalogo/services/CupoEquipo'
+// TODO(API): cruce con otra entidad: la reserva valida el equipo y muestra su nombre; lo hará el servidor (POST /reservas).
+import { obtenerProducto } from '../../equipos/services/Producto'
+// TODO(API): cruce con otra entidad: la reserva comprueba el cupo del equipo; lo validará el servidor (POST /reservas).
+import { hayCupoEquipo, prestamosComprometidos } from '../../equipos/services/CupoEquipo'
 
 const CLAVE = 'reservas'
 

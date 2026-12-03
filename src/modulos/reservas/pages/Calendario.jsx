@@ -1,13 +1,13 @@
-import { obtenerTodasLasReservas, registrarReserva } from '../services/Reservas'
 import './Calendario.css'
 import { useState, useEffect } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
-import HeaderEstudiante from '../../../shared/layout/Header/Header-Estudiante'
-import FooterEstudiante from '../../../shared/layout/Footer/Footer-Estudiante'
-import Error403 from '../../../shared/pages/403'
-import { obtenerSesion, obtenerCuenta } from '../../cuentas/services/cuentas'
-import { PRODUCTOS, obtenerProducto } from '../../catalogo/services/Producto'
-import { registrarSolicitud } from '../../solicitudes/services/Solicitudes'
+import HeaderEstudiante from '../../../layout/Header/Header-Estudiante'
+import FooterEstudiante from '../../../layout/Footer/Footer-Estudiante'
+import Error403 from '../../../layout/pages/403'
+import { useReservas } from '../hooks/useReservas'
+import { useUsuario } from '../../usuarios/hooks/useUsuario'
+import { useEquipo } from '../../equipos/hooks/useEquipo'
+import { usePrestamo } from '../../prestamos/hooks/usePrestamo'
 
 const MESES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -60,7 +60,7 @@ function columnaSemana(iso) {
 
 /* ---------- Almacenamiento de reservas y préstamos del calendario ---------- */
 
-function leerReservas() {
+function leerReservas(obtenerTodasLasReservas) {
   return obtenerTodasLasReservas().map((r) => ({ ...r, equipoId: r.productoId, inicio: r.desde, fin: r.hasta, tipo: 'Reservada' }))
 }
 /* ---------- Cálculos del calendario ---------- */
@@ -137,6 +137,10 @@ function describirDia(info, total) {
 /* ---------- Página ---------- */
 
 function Calendario() {
+  const { obtenerTodasLasReservas, registrarReserva } = useReservas()
+  const { obtenerSesion, obtenerCuenta } = useUsuario()
+  const { PRODUCTOS, obtenerProducto } = useEquipo()
+  const { solicitar: registrarSolicitud } = usePrestamo()
   const [params] = useSearchParams()
 
   const sesion = obtenerSesion()
@@ -153,7 +157,7 @@ function Calendario() {
   })
   const [inicio, setInicio] = useState(null)
   const [fin, setFin] = useState(null)
-  const [reservas, setReservas] = useState(leerReservas)
+  const [reservas, setReservas] = useState(() => leerReservas(obtenerTodasLasReservas))
   const [aviso, setAviso] = useState('')
   // Modal de reserva: null = cerrado, objeto = { desde, hasta, motivo }
   const [modal, setModal] = useState(null)
@@ -319,7 +323,7 @@ function Calendario() {
     if (!modal || !estadoModal || !estadoModal.ok) return
 
     registrarReserva({ correo: cuenta.correo, productoId: producto.id, desde: modal.desde, hasta: modal.hasta })
-    setReservas(leerReservas())
+    setReservas(leerReservas(obtenerTodasLasReservas))
 
     setAviso(
       `Reserva confirmada del ${fechaCorta(modal.desde)} al ${fechaLarga(modal.hasta)}. La verás en «Mis reservas».`

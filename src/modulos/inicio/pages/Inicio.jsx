@@ -1,20 +1,29 @@
-import { obtenerProducto, obtenerCategoria } from '../../catalogo/services/Producto'
-import { imagenEquipo } from '../../catalogo/services/imagenes'
+import { imagenEquipo } from '../../../shared/utils/imagenes'
 import { useActualizacion } from '../../../shared/hooks/useActualizacion'
 import '../../../App.css'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import HeaderVisitante from '../../../shared/layout/Header/Header-Visitante'
-import FooterVisitante from '../../../shared/layout/Footer/Footer-Visitante'
-import { pasosPrestamo } from '../services/datosVisitante'
+import { HeaderSegunSesion, FooterSegunSesion } from '../../../layout/SegunSesion'
+import { pasosPrestamo } from '../contenido/datosVisitante'
+import { useEquipo } from '../../equipos/hooks/useEquipo'
 
 function Inicio() {
+  const { obtenerProducto, obtenerCategoria } = useEquipo()
   const navigate = useNavigate()
+  const [termino, setTermino] = useState('')
   useActualizacion()
+
+  // El término viaja al catálogo como ?q=..., que es lo que lee su buscador.
+  const buscar = (e) => {
+    e.preventDefault()
+    const texto = termino.trim()
+    navigate(texto ? `/catalogo?q=${encodeURIComponent(texto)}` : '/catalogo')
+  }
   const equiposDestacados = [4, 5, 1, 9].map(obtenerProducto).filter(Boolean)
 
   return (
     <>
-      <HeaderVisitante />
+      <HeaderSegunSesion />
 
       <main>
         <section className="Grande">
@@ -30,16 +39,19 @@ function Inicio() {
                 Almacén H-102.
               </p>
 
-              <div className="search-box">
+              <form className="search-box" role="search" onSubmit={buscar}>
                 <input
                   type="text"
                   placeholder="Busca un equipo: «osciloscopio» o «robótica»"
+                  aria-label="Buscar equipo"
+                  value={termino}
+                  onChange={(e) => setTermino(e.target.value)}
                 />
 
-                <button onClick={() => navigate('/catalogo')}>
+                <button type="submit">
                   Buscar
                 </button>
-              </div>
+              </form>
             </div>
 
             <div className="Grande-image">
@@ -115,7 +127,7 @@ function Inicio() {
       <br />
       </main>
 
-      <FooterVisitante />
+      <FooterSegunSesion />
     </>
   )
 }
