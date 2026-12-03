@@ -1,3 +1,4 @@
+import { almacenDeSesion } from '../../data/cuentas'
 import { imagenEquipo } from '../../data/imagenes'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
@@ -66,6 +67,7 @@ function ModalEliminar({ producto, onCerrar, onConfirmar }) {
 }
 
 export default function Inventario() {
+  const almacen = almacenDeSesion()
   const { pathname, search, hash, state } = useLocation()
   const navigate = useNavigate()
   const { PRODUCTOS, CATEGORIAS, obtenerCategoria, obtenerProducto, eliminarProducto, cambiarEstadoUnidadManual } = useCatalogo()
@@ -159,7 +161,7 @@ export default function Inventario() {
             <h1 className="inv-titulo">Inventario de equipos</h1>
             <p className="inv-subtitulo">
               {filas.length} {filas.length === 1 ? 'modelo' : 'modelos'} · {totalUnidades}{' '}
-              {totalUnidades === 1 ? 'unidad registrada' : 'unidades registradas'} en el Almacén H-102
+              {totalUnidades === 1 ? 'unidad registrada' : 'unidades registradas'} en el {almacen}
             </p>
           </div>
           <Link to={RUTA_EDITAR} className="inv-btn inv-btn--pri inv-btn--link">
