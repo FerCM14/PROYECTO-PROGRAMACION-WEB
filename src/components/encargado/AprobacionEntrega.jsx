@@ -1,4 +1,5 @@
 import { usePrestamos } from '../../context/prestamos/PrestamosContext'
+import { almacenDeSesion } from '../../data/cuentas'
 import TablaSolicitudes from './TablaSolicitudes'
 import FiltrosSolicitudes from './FiltrosSolicitudes'
 import ModalSolicitud from './ModalSolicitud'
@@ -20,6 +21,7 @@ const POR_PAGINA = 7
 /* ---------- Componente ---------- */
 
 export default function AprobacionEntrega() {
+  const almacen = almacenDeSesion()
   const navigate = useNavigate()
   const { obtenerPrestamoDeSolicitud } = usePrestamos()
   const { solicitudes, aprobar, rechazar, reprogramar } = useAprobaciones()
@@ -164,7 +166,7 @@ export default function AprobacionEntrega() {
           <div className="ae-head">
             <div>
               <h1>Bandeja de solicitudes</h1>
-              <p className="ae-sub">{filas.length} solicitudes · Almacén H-102</p>
+              <p className="ae-sub">{filas.length} solicitudes · {almacen}</p>
             </div>
             <div className="ae-tabs">
               {[
