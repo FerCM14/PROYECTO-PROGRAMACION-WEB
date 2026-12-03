@@ -115,7 +115,7 @@ export default function ReservaAnticipada() {
               {activas} {activas === 1 ? 'reserva activa' : 'reservas activas'} · {enEspera} en lista de espera
             </p>
           </div>
-          <button type="button" className="mr-btn mr-btn--primario" onClick={() => navigate('/calendario')}>
+          <button type="button" className="mr-btn mr-btn--primario" onClick={() => navigate('/estudiante/calendario')}>
             Nueva reserva
           </button>
         </div>
@@ -127,7 +127,7 @@ export default function ReservaAnticipada() {
             <p className="mr-vacio__texto">
               Revisa el calendario de ocupación de un equipo y reserva con anticipación.
             </p>
-            <button type="button" className="mr-btn mr-btn--primario" onClick={() => navigate('/calendario')}>
+            <button type="button" className="mr-btn mr-btn--primario" onClick={() => navigate('/estudiante/calendario')}>
               Ver calendario
             </button>
           </section>
@@ -161,7 +161,7 @@ export default function ReservaAnticipada() {
                         <button
                           type="button"
                           className="mr-link mr-link--detalle"
-                          onClick={() => navigate(`/producto/${f.productoId}`)}
+                          onClick={() => navigate(`/catalogo/${f.productoId}`)}
                         >
                           Ver detalle
                         </button>
