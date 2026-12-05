@@ -5,15 +5,7 @@ import HeaderEstudiante from '../../../layout/Header/Header-Estudiante'
 import FooterEstudiante from '../../../layout/Footer/Footer-Estudiante'
 import { useUsuario } from '../hooks/useUsuario'
 import { usePrestamo } from '../../prestamos/hooks/usePrestamo'
-
-const CARRERAS = [
-  'Ingeniería Civil',
-  'Ingeniería Electrónica',
-  'Ingeniería Industrial',
-  'Ingeniería de Sistemas'
-]
-
-const CICLOS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+import { useCatalogos } from '../../../shared/hooks/useCatalogos'
 
 const CLAVE_INICIAL = { actual: '', nueva: '', confirmar: '' }
 
@@ -119,6 +111,8 @@ function EstadoMensaje({ mensaje }) {
 
 function MiCuenta() {
   const { obtenerSesion, obtenerCuenta, actualizarPerfil, cambiarContrasena } = useUsuario()
+  // Carreras y ciclos: GET /catalogos
+  const { carreras, ciclos } = useCatalogos()
   const { contarPrestamosDe, contarRetrasos, obtenerDeudasPendientes, totalDeuda } = usePrestamo()
   const sesion = obtenerSesion()
   const cuenta = sesion ? obtenerCuenta(sesion.correo) : null
@@ -307,7 +301,7 @@ function MiCuenta() {
                   className={claseInput(erroresPerfil, 'carrera')}
                 >
                   <option value="">Selecciona tu carrera</option>
-                  {CARRERAS.map((carrera) => (
+                  {carreras.map((carrera) => (
                     <option key={carrera} value={carrera}>
                       {carrera}
                     </option>
@@ -324,7 +318,7 @@ function MiCuenta() {
                   className={claseInput(erroresPerfil, 'ciclo')}
                 >
                   <option value="">Selecciona tu ciclo</option>
-                  {CICLOS.map((ciclo) => (
+                  {ciclos.map((ciclo) => (
                     <option key={ciclo} value={ciclo}>
                       {ciclo}.º
                     </option>

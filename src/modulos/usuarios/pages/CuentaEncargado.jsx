@@ -4,12 +4,7 @@ import { Navigate } from 'react-router-dom'
 import HeaderEncargado from '../../../layout/Header/Header-Encargado'
 import FooterEncargado from '../../../layout/Footer/Footer-Encargado'
 import { useUsuario } from '../hooks/useUsuario'
-
-// Copia aquí la lista completa de ALMACENES de RegistroEncargado.jsx
-const ALMACENES = [
-  'Almacén H-102',
-  'Almacén N-005',
-]
+import { useCatalogos } from '../../../shared/hooks/useCatalogos'
 
 const CLAVE_INICIAL = { actual: '', nueva: '', confirmar: '' }
 
@@ -72,6 +67,8 @@ function EstadoMensaje({ mensaje }) {
 
 function CuentaEncargado() {
   const { obtenerSesion, cambiarContrasena, obtenerEncargado, actualizarEncargado } = useUsuario()
+  // Almacenes: GET /catalogos
+  const { almacenes } = useCatalogos()
   const sesion = obtenerSesion()
   const cuenta = sesion ? obtenerEncargado(sesion.correo) : null
 
@@ -247,7 +244,7 @@ function CuentaEncargado() {
                   className={claseInput(erroresPerfil, 'almacen')}
                 >
                   <option value="">Selecciona tu almacén</option>
-                  {ALMACENES.map((almacen) => (
+                  {almacenes.map((almacen) => (
                     <option key={almacen} value={almacen}>
                       {almacen}
                     </option>

@@ -9,6 +9,7 @@ import * as estadoUnidad from '../services/EstadoUnidad'
 import * as cupo from '../services/CupoEquipo'
 import { useActualizacion } from '../../../shared/hooks/useActualizacion'
 import { UsuarioContext } from '../../usuarios/context/UsuarioContext'
+import { useCatalogos } from '../../../shared/hooks/useCatalogos'
 
 export const EquipoContext = createContext(null)
 
@@ -18,6 +19,8 @@ export function EquipoProvider({ children }) {
   const sesion = useContext(UsuarioContext)?.usuario ?? null
   const rol = sesion?.rol ?? null
   const usuarioId = sesion?.id ?? null
+  // Categorías y recojo: GET /catalogos
+  const { categorias, recojo, obtenerCategoria } = useCatalogos()
 
   // Carga el catálogo al abrir la app y cada vez que cambia la sesión (visitante, estudiante, encargado).
   useEffect(() => {
@@ -25,10 +28,10 @@ export function EquipoProvider({ children }) {
   }, [rol, usuarioId])
 
   const valor = {
-    // Constantes del catálogo
-    CATEGORIAS: producto.CATEGORIAS,
+    // Listas del API (GET /catalogos) y catálogo cargado
+    CATEGORIAS: categorias,
     PRODUCTOS: producto.PRODUCTOS,
-    RECOJO: producto.RECOJO,
+    RECOJO: recojo,
     MENSAJE_EQUIPO_DUPLICADO: producto.MENSAJE_EQUIPO_DUPLICADO,
 
     // Carga desde el API  → GET /productos, /productos/inventario, /equipos, /productos/:id
@@ -37,7 +40,7 @@ export function EquipoProvider({ children }) {
     cargarProducto: producto.cargarProducto,
 
     // Consultas (síncronas, sobre lo cargado)
-    obtenerCategoria: producto.obtenerCategoria,
+    obtenerCategoria,
     contarPorCategoria: producto.contarPorCategoria,
     obtenerProducto: producto.obtenerProducto,
     existeEquipo: producto.existeEquipo,

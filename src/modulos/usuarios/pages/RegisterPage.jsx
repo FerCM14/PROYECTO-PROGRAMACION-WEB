@@ -5,18 +5,10 @@ import HeaderVisitante from '../../../layout/Header/Header-Visitante'
 import FooterEstudiante from '../../../layout/Footer/Footer-Estudiante'
 import { useUsuario } from '../hooks/useUsuario'
 import { erroresParaFormulario } from '../services/cuentas'
+import { useCatalogos } from '../../../shared/hooks/useCatalogos'
 
 const DOMINIO = '@aloe.ulima.edu.pe'
 const REGEX_CORREO = /^[^\s@]+@aloe\.ulima\.edu\.pe$/i
-
-const CARRERAS = [
-  'Ingeniería Civil',
-  'Ingeniería Electrónica',
-  'Ingeniería Industrial',
-  'Ingeniería de Sistemas'
-]
-
-const CICLOS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 
 const FORM_INICIAL = {
   nombres: '',
@@ -144,6 +136,8 @@ function EstadoExito({ correo, onLogin }) {
 
 function Register() {
   const { registrarCuenta } = useUsuario()
+  // Carreras y ciclos: GET /catalogos
+  const { carreras, ciclos } = useCatalogos()
   const navigate = useNavigate()
 
   const [datos, setDatos] = useState(FORM_INICIAL)
@@ -279,7 +273,7 @@ function Register() {
                   className={claseInput('carrera')}
                 >
                   <option value="">Selecciona tu carrera</option>
-                  {CARRERAS.map((carrera) => (
+                  {carreras.map((carrera) => (
                     <option key={carrera} value={carrera}>
                       {carrera}
                     </option>
@@ -296,7 +290,7 @@ function Register() {
                   className={claseInput('ciclo')}
                 >
                   <option value="">Selecciona tu ciclo</option>
-                  {CICLOS.map((ciclo) => (
+                  {ciclos.map((ciclo) => (
                     <option key={ciclo} value={ciclo}>
                       {ciclo}.º
                     </option>

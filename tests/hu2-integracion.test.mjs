@@ -27,6 +27,11 @@ Object.defineProperty(globalThis, 'localStorage', {
 /* ---------- API simulado ---------- */
 
 const ESTADOS_API = ['disponible', 'prestado', 'mantenimiento', 'de_baja']
+// Lo que responde GET /catalogos (categorías) en el API.
+const CATEGORIAS_API = [
+  { id: 'robotica', nombre: 'Robótica' }, { id: 'medicion', nombre: 'Medición' }, { id: 'audiovisual', nombre: 'Audiovisual' },
+  { id: 'computo', nombre: 'Cómputo' }, { id: 'redes', nombre: 'Redes' }, { id: 'fisica', nombre: 'Laboratorio de física' }
+]
 let productosApi = []
 let unidadesApi = []
 let llamadas = []
@@ -343,7 +348,7 @@ test('el término buscado en Inicio filtra el catálogo sin importar mayúsculas
   iniciarSesion('estudiante')
   await productos.cargarCatalogo({ rol: 'estudiante', forzar: true })
   const filtrarProductos = extraerFuncion('../src/modulos/equipos/pages/Catalogo.jsx', 'filtrarProductos')
-  const equipo = { PRODUCTOS: productos.PRODUCTOS, obtenerProducto: productos.obtenerProducto, obtenerCategoria: productos.obtenerCategoria, disponibilidadEquipo }
+  const equipo = { PRODUCTOS: productos.PRODUCTOS, obtenerProducto: productos.obtenerProducto, obtenerCategoria: (id) => CATEGORIAS_API.find((c) => c.id === id) || null, disponibilidadEquipo }
   const filtros = { categorias: [], disponibilidad: 'todas', duracion: 'sin-limite' }
   const ids = (q, f = filtros) => filtrarProductos(f, q, equipo).map((p) => p.id).sort((a, b) => a - b)
 

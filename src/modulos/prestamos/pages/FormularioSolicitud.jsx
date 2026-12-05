@@ -16,20 +16,13 @@ import { useUsuario } from '../../usuarios/hooks/useUsuario'
 import { useEquipo } from '../../equipos/hooks/useEquipo'
 import { useProductoDetalle } from '../../equipos/hooks/useProductoDetalle'
 import { usePrestamo } from '../hooks/usePrestamo'
+import { useCatalogos } from '../../../shared/hooks/useCatalogos'
 
 // HU-3 · La solicitud se envía con POST /prestamos. El API valida curso, motivo (≥ 20 caracteres),
 // fechas, duración máxima, deuda y que haya unidades libres en todo el rango (409 si no hay cupo).
 const MIN_MOTIVO = 20
 const HORA_DEVOLUCION = '19:00'
 const FORMATO_FECHA = /^\d{4}-\d{2}-\d{2}$/
-
-const CURSOS = [
-  'IN324 Laboratorio de Circuitos Electrónicos · Ing. Elena Rivas',
-  'IN251 Sistemas Digitales · Ing. Marco Paredes',
-  'IN418 Instrumentación y Control · Ing. Lucía Salazar',
-  'IN305 Redes de Computadoras · Ing. Jorge Valdivia',
-  'IN132 Física Experimental · Ing. Patricia Núñez'
-]
 
 function formatearSoles(monto) {
   return `S/ ${monto.toFixed(2)}`
@@ -84,6 +77,8 @@ function fechasIniciales(params, hoy) {
 function FormularioSolicitud() {
   const { obtenerSesion, obtenerCuenta } = useUsuario()
   const { RECOJO, disponibilidadEquipo } = useEquipo()
+  // Cursos: GET /catalogos
+  const { cursos } = useCatalogos()
   const { solicitar: registrarSolicitud } = usePrestamo()
   const { id } = useParams()
   const [params] = useSearchParams()
@@ -342,7 +337,7 @@ function FormularioSolicitud() {
                 className={errores.curso ? 'solicitud-input-error' : ''}
               >
                 <option value="">Selecciona un curso</option>
-                {CURSOS.map((opcion) => (
+                {cursos.map((opcion) => (
                   <option key={opcion} value={opcion}>
                     {opcion}
                   </option>

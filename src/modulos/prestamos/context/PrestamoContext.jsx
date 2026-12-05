@@ -12,6 +12,7 @@ import * as deudas from '../services/deudas'
 import * as retrasos from '../services/retrasos'
 import { useActualizacion } from '../../../shared/hooks/useActualizacion'
 import { UsuarioContext } from '../../usuarios/context/UsuarioContext'
+import { useCatalogos } from '../../../shared/hooks/useCatalogos'
 
 export const PrestamoContext = createContext(null)
 
@@ -20,6 +21,8 @@ export function PrestamoProvider({ children }) {
   const sesion = useContext(UsuarioContext)?.usuario ?? null
   const rol = sesion?.rol ?? null
   const usuarioId = sesion?.id ?? null
+  // Motivos de rechazo: GET /catalogos
+  const { motivosRechazo } = useCatalogos()
 
   // Encargado: bandeja completa; estudiante/profesor: sus préstamos; visitante: nada.
   useEffect(() => {
@@ -51,7 +54,7 @@ export function PrestamoProvider({ children }) {
     proponerFechas: aprobaciones.proponerFechas,
     deudaEstudiante: aprobaciones.deudaEstudiante,
     buscarProducto: aprobaciones.buscarProducto,
-    MOTIVOS_RECHAZO: aprobaciones.MOTIVOS_RECHAZO,
+    MOTIVOS_RECHAZO: motivosRechazo,
     // Lectura de campos y formato de una solicitud
     desdeDe: aprobaciones.desdeDe,
     hastaDe: aprobaciones.hastaDe,

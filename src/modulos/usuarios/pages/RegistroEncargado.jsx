@@ -4,12 +4,7 @@ import FooterEstudiante from '../../../layout/Footer/Footer-Estudiante'
 import './RegistroEncargado.css'
 import { useUsuario } from '../hooks/useUsuario'
 import { erroresParaFormulario } from '../services/cuentas'
-
-const ALMACENES = [
-  'Almacén H-102',
-  'Almacén N-005',
-  'Laboratorio de Electrónica H-210',
-]
+import { useCatalogos } from '../../../shared/hooks/useCatalogos'
 
 const DOMINIO = '@ulima.edu.pe'
 
@@ -19,7 +14,7 @@ const FORM_INICIAL = {
   correo: '',
   contrasena: '',
   confirmarContrasena: '',
-  almacen: ALMACENES[0],
+  almacen: '',
   anexo: '',
 }
 
@@ -46,6 +41,8 @@ function validar(form) {
     errores.confirmarContrasena = 'Las contraseñas no coinciden.'
   }
 
+  if (!form.almacen) errores.almacen = 'Selecciona el almacén asignado.'
+
   if (!/^\d{4}$/.test(form.anexo.trim())) {
     errores.anexo = 'El anexo debe tener 4 dígitos.'
   }
@@ -55,6 +52,8 @@ function validar(form) {
 
 export default function RegistroEncargado() {
   const { registrarEncargado } = useUsuario()
+  // Almacenes: GET /catalogos
+  const { almacenes } = useCatalogos()
   const [form, setForm] = useState(FORM_INICIAL)
   const [errores, setErrores] = useState({})
   const [registrado, setRegistrado] = useState(false)
@@ -231,11 +230,12 @@ export default function RegistroEncargado() {
                   value={form.almacen}
                   onChange={handleChange}
                 >
-                  {ALMACENES.map((a) => (
+                  <option value="">Selecciona tu almacén</option>
+                  {almacenes.map((a) => (
                     <option key={a} value={a}>{a}</option>
                   ))}
                 </select>
-                <span className="re-hint">Opciones: {ALMACENES.join(', ')}.</span>
+                {errores.almacen && <span className="re-error">{errores.almacen}</span>}
               </div>
 
               <div className="re-field">

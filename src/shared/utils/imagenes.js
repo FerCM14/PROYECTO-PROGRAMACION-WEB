@@ -1,12 +1,13 @@
 // Fotos de equipos: el API solo guarda URLs http(s) o rutas del propio sitio ("/imagenes/...").
 // No se admiten archivos ni imágenes base64 (data:), igual que valida el backend.
 
-const CATEGORIAS = ['robotica', 'medicion', 'audiovisual', 'computo', 'redes', 'fisica']
+// Ilustraciones que existen en /public/imagenes (archivos del propio front, no datos del sistema).
+const ILUSTRACIONES = ['robotica', 'medicion', 'audiovisual', 'computo', 'redes', 'fisica']
 export const MAX_LARGO_URL = 2048
 
 // Ilustración por categoría (siempre existe en /public/imagenes).
 export function imagenCategoria(categoria) {
-  return `/imagenes/${CATEGORIAS.includes(categoria) ? categoria : 'medicion'}.svg`
+  return `/imagenes/${ILUSTRACIONES.includes(categoria) ? categoria : 'medicion'}.svg`
 }
 
 // Valida una dirección de imagen. Devuelve { ok: true, valor } o { ok: false, error }.

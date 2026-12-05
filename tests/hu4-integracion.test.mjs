@@ -170,7 +170,7 @@ test('aprobar: sin unidad no llama al API; los 400/409 del API llegan como motiv
 test('rechazar: "Otro" exige detalle antes de llamar al API; el motivo se envía como lo espera el API', async () => {
   await cargarBandeja()
   assert.equal((await aprobaciones.rechazarSolicitud(7, 'Otro', '  ')).motivo, 'Describe el motivo del rechazo.')
-  assert.equal((await aprobaciones.rechazarSolicitud(7, 'Inventado')).motivo, 'Selecciona un motivo de rechazo válido.')
+  assert.equal((await aprobaciones.rechazarSolicitud(7, '  ')).motivo, 'Selecciona un motivo de rechazo válido.')
   assert.equal(llamadas.length, 0)
 
   rutas['PUT /prestamos/7/rechazar'] = (_, cuerpo) => ok({ id: 7, estado: 'rechazado', motivoRechazo: `${cuerpo.motivoRechazo}: ${cuerpo.detalle}` })

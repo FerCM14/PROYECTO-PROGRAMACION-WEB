@@ -130,10 +130,9 @@ export async function aprobarSolicitud(id, equipoId, { autorizacionVerificada, m
   return escribir(id, 'aprobar', cuerpo)
 }
 
-export const MOTIVOS_RECHAZO = ['Penalidad pendiente', 'Sin unidades disponibles', 'Equipo en mantenimiento', 'Datos incompletos', 'Otro']
-
+// Los motivos de rechazo se eligen de la lista que envía el API (GET /catalogos).
 export async function rechazarSolicitud(id, motivo, detalle = '') {
-  if (!MOTIVOS_RECHAZO.includes(motivo)) return { ok: false, motivo: 'Selecciona un motivo de rechazo válido.' }
+  if (typeof motivo !== 'string' || !motivo.trim()) return { ok: false, motivo: 'Selecciona un motivo de rechazo válido.' }
   const texto = String(detalle || '').trim()
   if (motivo === 'Otro' && !texto) return { ok: false, motivo: 'Describe el motivo del rechazo.' }
   return escribir(id, 'rechazar', texto ? { motivoRechazo: motivo, detalle: texto } : { motivoRechazo: motivo })

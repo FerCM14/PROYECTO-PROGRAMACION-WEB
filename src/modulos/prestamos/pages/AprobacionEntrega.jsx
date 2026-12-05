@@ -38,7 +38,7 @@ export default function AprobacionEntrega() {
   const [pagina, setPagina] = useState(1)
   const [modal, setModal] = useState(null) // { tipo, fila }
   const [unidadElegida, setUnidadElegida] = useState('')
-  const [motivoRechazo, setMotivoRechazo] = useState(MOTIVOS_RECHAZO[0])
+  const [motivoRechazo, setMotivoRechazo] = useState('')
   const [detalleRechazo, setDetalleRechazo] = useState('')
   const [autorizacion, setAutorizacion] = useState(false)
   const [enviando, setEnviando] = useState(false)

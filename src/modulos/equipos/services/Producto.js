@@ -10,19 +10,7 @@
 import { apiGet, apiPost, apiPut, apiDelete, ErrorApi, leerToken } from '../../../shared/api'
 import { estadoUnidadUI } from '../../../shared/estados'
 
-export const CATEGORIAS = [
-  { id: 'robotica', nombre: 'Robótica', etiqueta: 'ROBÓTICA' },
-  { id: 'medicion', nombre: 'Medición', etiqueta: 'MEDICIÓN' },
-  { id: 'audiovisual', nombre: 'Audiovisual', etiqueta: 'AUDIOVISUAL' },
-  { id: 'computo', nombre: 'Cómputo', etiqueta: 'CÓMPUTO' },
-  { id: 'redes', nombre: 'Redes', etiqueta: 'REDES' },
-  { id: 'fisica', nombre: 'Laboratorio de física', etiqueta: 'LAB. FÍSICA' }
-]
-
-export const RECOJO = {
-  lugar: 'Almacén H-102',
-  horario: 'lunes a viernes de 08:00 a 19:00'
-}
+// Las categorías y el lugar de recojo llegan del API (GET /catalogos): ver shared/context/CatalogosContext.
 
 export const MENSAJE_EQUIPO_DUPLICADO = 'Ya existe un equipo con esta marca y modelo.'
 
@@ -182,9 +170,6 @@ export async function cargarProducto(id) {
 
 /* ---------- Consultas (síncronas, sobre la memoria) ---------- */
 
-export function obtenerCategoria(id) {
-  return CATEGORIAS.find((categoria) => categoria.id === id) || null
-}
 
 export function contarPorCategoria(id) {
   return PRODUCTOS.filter((producto) => producto.categoria === id).length
