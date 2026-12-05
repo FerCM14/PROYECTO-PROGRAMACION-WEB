@@ -100,7 +100,13 @@ async function leerTodasLasPaginas(ruta) {
 }
 
 function reemplazarCatalogo(lista) {
-  PRODUCTOS.splice(0, PRODUCTOS.length, ...lista)
+  // Sin sesión el catálogo no trae unidades: se conservan las de una ficha ya cargada con GET /productos/:id.
+  const fusionada = lista.map((nuevo) => {
+    if (nuevo.unidadesCargadas) return nuevo
+    const previo = PRODUCTOS.find((p) => p.id === nuevo.id)
+    return previo?.unidadesCargadas ? previo : nuevo
+  })
+  PRODUCTOS.splice(0, PRODUCTOS.length, ...fusionada)
   version += 1
 }
 

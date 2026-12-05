@@ -28,7 +28,8 @@ export default function FichaPublica() {
   // GET /productos/:id (público): datos y unidades del equipo
   const { producto, cargando, error } = useProductoDetalle(id)
 
-  if (!producto && cargando) {
+  // Sin sesión, el catálogo trae solo contadores: se espera a GET /productos/:id para tener las unidades.
+  if (cargando && (!producto || producto.unidadesCargadas === false)) {
     return (
       <div className="fp-pagina">
         <HeaderVisitante />
@@ -91,7 +92,7 @@ function DetallePublico({ producto, categoria, recojo }) {
   const unidades = [...activas].sort(
     (a, b) =>
       presentarEstado(a.estado).orden - presentarEstado(b.estado).orden ||
-      a.codigo.localeCompare(b.codigo)
+      String(a.codigo ?? '').localeCompare(String(b.codigo ?? ''))
   )
   const todasDeBaja = producto.unidades.length > 0 && unidades.length === 0
   const devolucionPactada = libres === 0 && unidades.length > 0 ? proximaDevolucionEquipo(producto, hoy) : null

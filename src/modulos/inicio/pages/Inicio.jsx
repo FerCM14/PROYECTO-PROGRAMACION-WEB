@@ -92,8 +92,9 @@ function Inicio() {
                   {equipo.marca} · {obtenerCategoria(equipo.categoria)?.nombre}
                 </p>
 
-                <p className={`status ${equipo.unidades.some((u) => u.estado === 'Disponible') ? 'green' : 'orange'}`}>
-                  {equipo.unidades.filter((u) => u.estado === 'Disponible').length} / {equipo.unidades.length} libres
+                {/* Contadores del API: también llegan sin sesión (las unidades solo se listan con sesión). */}
+                <p className={`status ${equipo.libres > 0 ? 'green' : 'orange'}`}>
+                  {equipo.libres} / {equipo.activas} libres
                 </p>
               </div>
             </article>
