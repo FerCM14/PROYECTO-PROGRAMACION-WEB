@@ -4,7 +4,6 @@ import '../../../App.css'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { HeaderSegunSesion, FooterSegunSesion } from '../../../layout/SegunSesion'
-import { pasosPrestamo } from '../contenido/datosVisitante'
 import { useEquipo } from '../../equipos/hooks/useEquipo'
 
 function Inicio() {
@@ -102,21 +101,29 @@ function Inicio() {
         </section>
 
         <section className="Pasos">
-          {pasosPrestamo.map((item) => (
-            <article
-              className="Instrucciones"
-              key={item.paso}
-            >
-              <span className="step-num">
-                {item.paso}
-              </span>
+          <article className="Instrucciones">
+            <span className="step-num">1</span>
+            <div className="step-content">
+              <h6>Solicita con anticipación</h6>
+              <p>El encargado responde en un máximo de 24 horas hábiles.</p>
+            </div>
+          </article>
 
-              <div className="step-content">
-                <h6>{item.titulo}</h6>
-                <p>{item.descripcion}</p>
-              </div>
-            </article>
-          ))}
+          <article className="Instrucciones">
+            <span className="step-num">2</span>
+            <div className="step-content">
+              <h6>Recoge con tu carné</h6>
+              <p>Verifica los accesorios en la entrega y firma la constancia.</p>
+            </div>
+          </article>
+
+          <article className="Instrucciones">
+            <span className="step-num">3</span>
+            <div className="step-content">
+              <h6>Devuelve a tiempo</h6>
+              <p>Cada día de retraso genera penalidad y bloquea nuevos préstamos.</p>
+            </div>
+          </article>
         </section>
       <br />
       <br />
