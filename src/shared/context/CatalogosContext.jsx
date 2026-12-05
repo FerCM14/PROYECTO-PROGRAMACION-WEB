@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-// Listas fijas del sistema (categorías, carreras, ciclos, almacenes, cursos, motivos de rechazo y recojo).
+// Listas fijas del sistema (categorías, carreras, ciclos, almacenes, ubicaciones, cursos, motivos de rechazo y recojo).
 // Ya no se escriben en el front: se cargan una vez del API con GET /catalogos (público).
 import { createContext, useEffect, useState } from 'react'
 import { apiGet } from '../api'
@@ -11,6 +11,7 @@ const VACIO = {
   carreras: [],
   ciclos: [],
   almacenes: [],
+  ubicaciones: [],
   cursos: [],
   motivosRechazo: [],
   recojo: { lugar: '', horario: '' }

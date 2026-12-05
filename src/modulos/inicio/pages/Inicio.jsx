@@ -7,7 +7,7 @@ import { HeaderSegunSesion, FooterSegunSesion } from '../../../layout/SegunSesio
 import { useEquipo } from '../../equipos/hooks/useEquipo'
 
 function Inicio() {
-  const { obtenerProducto, obtenerCategoria } = useEquipo()
+  const { PRODUCTOS, obtenerCategoria } = useEquipo()
   const navigate = useNavigate()
   const [termino, setTermino] = useState('')
   useActualizacion()
@@ -18,7 +18,10 @@ function Inicio() {
     const texto = termino.trim()
     navigate(texto ? `/catalogo?q=${encodeURIComponent(texto)}` : '/catalogo')
   }
-  const equiposDestacados = [4, 5, 1, 9].map(obtenerProducto).filter(Boolean)
+  // Destacados: los 4 equipos del catálogo del API con más unidades libres.
+  const equiposDestacados = [...PRODUCTOS]
+    .sort((a, b) => (b.libres ?? 0) - (a.libres ?? 0) || a.id - b.id)
+    .slice(0, 4)
 
   return (
     <>

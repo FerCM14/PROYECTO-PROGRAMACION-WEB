@@ -9,14 +9,7 @@ import './CondicionPrestamo.css'
 import { useEquipo } from '../hooks/useEquipo'
 import { useProductoDetalle } from '../hooks/useProductoDetalle'
 import { usePrestamo } from '../../prestamos/hooks/usePrestamo'
-
-const UBICACIONES = [
-  'Almacén H-102',
-  'Almacén H-102 · anaquel 3',
-  'Almacén N-005',
-  'Lab. Electrónica H-210',
-  'Servicio técnico externo'
-]
+import { useCatalogos } from '../../../shared/hooks/useCatalogos'
 
 const FORMATO_CODIGO = /^INV-[A-Z]{3}-\d{4}$/
 const PESTANAS = [
@@ -524,6 +517,8 @@ function EstadoVacio({ onNueva }) {
 }
 
 function ModalAltaUnidad({ nombreEquipo, onCancelar, onRegistrar }) {
+  // Ubicaciones: GET /catalogos
+  const { ubicaciones } = useCatalogos()
   const [codigo, setCodigo] = useState('')
   const [ubicacion, setUbicacion] = useState('')
   const [observaciones, setObservaciones] = useState('')
@@ -546,7 +541,7 @@ function ModalAltaUnidad({ nombreEquipo, onCancelar, onRegistrar }) {
     if (enviando) return
     setErrorRegistro('')
     const limpio = codigo.replace(/\s+/g, '').toUpperCase()
-    const ubicacionValida = UBICACIONES.includes(ubicacion)
+    const ubicacionValida = ubicaciones.includes(ubicacion)
     setErrorUbicacion(ubicacionValida ? '' : 'Selecciona una ubicación de la lista.')
 
     if (!limpio) {
@@ -625,7 +620,7 @@ function ModalAltaUnidad({ nombreEquipo, onCancelar, onRegistrar }) {
               }}
             >
               <option value="" disabled>Selecciona una ubicación</option>
-              {UBICACIONES.map((u) => (
+              {ubicaciones.map((u) => (
                 <option key={u} value={u}>
                   {u}
                 </option>
